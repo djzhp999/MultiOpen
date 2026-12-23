@@ -43,6 +43,20 @@ static WCHAR mo_up(WCHAR c)
     return c;
 }
 
+const WCHAR *mo_wcschr(const WCHAR *s, WCHAR c)
+{
+    if (!s) {
+        return NULL;
+    }
+    while (*s) {
+        if (*s == c) {
+            return s;
+        }
+        s++;
+    }
+    return NULL;
+}
+
 int mo_wcsicmp(const WCHAR *a, const WCHAR *b)
 {
     if (!a) {

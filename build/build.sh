@@ -57,9 +57,9 @@ $X64_CC -O2 -Wall -Wextra $LANG -Isrc/host -Isrc/common -mwindows -municode -sta
 echo "[6/6] test target"
 mkdir -p build/test-out
 $X64_CC -O2 -Wall -Wextra $LANG -municode -static -o build/test-out/SingleInstanceDemo64.exe \
-  tests/demo/single_instance.c -lshell32
+  tests/demo/single_instance.c -lshell32 -ladvapi32
 $X86_CC -O2 -Wall -Wextra $LANG -municode -static -o build/test-out/SingleInstanceDemo32.exe \
-  tests/demo/single_instance.c -lshell32
+  tests/demo/single_instance.c -lshell32 -ladvapi32
 
 echo "OK:"
 ls -l "$OUT" build/test-out

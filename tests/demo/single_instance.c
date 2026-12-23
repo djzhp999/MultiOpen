@@ -64,6 +64,7 @@ int wmain(int argc, wchar_t **argv)
     const wchar_t *lockPath = NULL;
     const wchar_t *logPath = NULL;
     int useWindow = 0;
+    int regCheck = 0;
     DWORD runMs = 4000;
     HANDLE mutex = NULL;
     HANDLE lockFile = NULL;
@@ -78,6 +79,8 @@ int wmain(int argc, wchar_t **argv)
             lockPath = argv[++i];
         } else if (wcscmp(argv[i], L"--window") == 0) {
             useWindow = 1;
+        } else if (wcscmp(argv[i], L"--regcheck") == 0) {
+            regCheck = 1;
         } else if (wcscmp(argv[i], L"--run") == 0 && i + 1 < argc) {
             runMs = (DWORD)wcstoul(argv[++i], NULL, 10);
         } else if (wcscmp(argv[i], L"--logfile") == 0 && i + 1 < argc) {
@@ -128,6 +131,23 @@ int wmain(int argc, wchar_t **argv)
                                NULL, NULL, wc.hInstance, NULL);
         if (hwnd) {
             ShowWindow(hwnd, SW_SHOWNOACTIVATE);
+        }
+    }
+
+    if (regCheck) {
+        HKEY key = NULL;
+        LONG rc = RegOpenKeyExW(HKEY_LOCAL_MACHINE,
+                                L"SOFTWARE\\Microsoft\\Windows NT\\CurrentVersion",
+                                0, KEY_READ, &key);
+        if (rc == ERROR_SUCCESS && key) {
+            WCHAR product[96];
+            DWORD cb = sizeof(product);
+            DWORD type = 0;
+            LONG qrc = RegQueryValueExW(key, L"ProductName", NULL, &type, (LPBYTE)product, &cb);
+            dlog("REGCHECK ok product=%S\n", qrc == ERROR_SUCCESS ? product : L"?");
+            RegCloseKey(key);
+        } else {
+            dlog("REGCHECK fail rc=%ld\n", rc);
         }
     }
 

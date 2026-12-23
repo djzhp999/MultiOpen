@@ -145,6 +145,18 @@ try {
     Check 'isolated: 2 STARTED lines' ((Count-In-Output $log7 'STARTED') -eq 2) ("got " + (Count-In-Output $log7 'STARTED'))
     Kill-Demo
 
+    # ---- 7b. All hooks: HKLM registry access still works; diagnostics stay clean ----
+    Kill-Demo
+    $log7b = Join-Path $logDir 'allhooks.log'
+    $r = Invoke-Host @('--cli','launch','--exe',$demo64,'--mode','inject','--count','2',
+                       '--hooks','all','--diag','--stabilize','900',
+                       '--args',"--regcheck --mutex MultiOpenSmokeAll --run 2000 --logfile `"$log7b`"")
+    Check 'all hooks: exit code 0' ($r.ExitCode -eq 0) $r.Output
+    Check 'all hooks: 2 STARTED lines' ((Count-In-Output $log7b 'STARTED') -eq 2) ("got " + (Count-In-Output $log7b 'STARTED'))
+    Check 'all hooks: HKLM readable' ((Count-In-Output $log7b 'REGCHECK ok') -eq 2) ("got " + (Count-In-Output $log7b 'REGCHECK ok'))
+    Check 'all hooks: no NtOpenSection noise in diag' (-not ($r.Output -match 'NtOpenSection')) $r.Output
+    Kill-Demo
+
     # ---- 8. Diagnostic dump should print hook records ----
     Kill-Demo
     $log8 = Join-Path $logDir 'diag.log'

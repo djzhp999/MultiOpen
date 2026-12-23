@@ -15,10 +15,11 @@
 
 说明：
 
-- 无名称（匿名对象）直接放行。
+- 无名称（匿名对象）直接放行，**不写诊断记录**（避免大量 `名称=(空)` 噪声）。
 - 名称长度加后缀超过 512 字符时放行原名，避免截断。
+- `NtCreateSection` / `NtOpenSection` 的保护规则：`\KnownDlls\` 路径、以 `RootDirectory` 打开的单个组件名（如 `shcore.dll`，即 KnownDlls 目录句柄下的相对名）、以及以 `.dll` / `.exe` / `.sys` 结尾的名称**一律不改名**，否则会破坏 Windows 加载器的 KnownDlls 查找（日志里会出现大量 `NtOpenSection 状态=0xC0000034 名称=xxx.dll` 并退化为从磁盘重新映射）。
 - `NtCreateNamedPipeFile` 只覆盖管道**服务端创建**；客户端用 `NtCreateFile` 打开 `\Device\NamedPipe\...` 未改名，属已知限制。
-- 全部 Hook 在执行原函数后写一条诊断记录（原始名称 + `NTSTATUS`）。
+- 只有实际改名的调用才写诊断记录（原始名称 + `NTSTATUS`）。
 
 ## 2. 文件（开关 `fileStrongMode`，默认关；强模式）
 
@@ -40,11 +41,14 @@
 | `NtOpenKey` | 15 | 追加后缀 |
 | `NtOpenKeyEx` | 16 | 追加后缀 |
 
-跳过规则：
+跳过规则（v0.1.1 修订）：
 
-- 完全限定路径以 `\Registry\Machine\` 或 `\Registry\System\` 开头：跳过（避免非提权写 HKLM 失败与机器级副作用）。
-- `\Registry\User\...`、`\Registry\A\...` 等其余路径：追加后缀。
-- 相对名称（`RootDirectory != NULL`）：追加后缀。此时无法识别根句柄究竟是 HKCU 还是 HKLM；若应用在 HKLM 下用相对路径打开已有键，改名后可能打不开，需关闭该开关。
+- `\Registry\Machine` / `\Registry\System` 本身及其所有子键：跳过（避免破坏 HKLM/LSA 等系统访问）。
+- `\Registry\User`、`\Registry\User\<SID>`、`\Registry\User\.Default`：**hive 根不改名**；只有更深一层（如 `\Registry\User\<SID>\Software\Vendor\App`）才追加后缀。`\Registry\A\...` 同理。
+- 其他 `\Registry\...` 路径：一律跳过。
+- 相对名称（`RootDirectory != NULL`）：必须至少包含一个子键路径（如 `Software\Vendor\App`）才改名；`Software\Microsoft`、`Software\Classes`、`Software\Policies`、`Software\Windows`、`System`、`Environment`、`Control Panel`、`Network` 下的系统设置跳过；单组件名（如 `Weixin.exe`）跳过。
+- 只有实际改名的调用才写诊断记录。
+- 注意：该 Hook 仍然会把目标在 HKCU 下的应用配置键改名（新建的隔离键没有旧数据），默认关闭；不需要注册表隔离时请勿开启。
 
 ## 4. 进程（开关 `denyTerminate`、`hideFromEnum`，各自独立，默认关）
 

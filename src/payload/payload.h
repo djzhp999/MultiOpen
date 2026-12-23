@@ -72,6 +72,7 @@ int    mo_wcsicmp(const WCHAR *a, const WCHAR *b);
 int    mo_wcsnicmp(const WCHAR *a, const WCHAR *b, size_t n);
 void   mo_strcpy(WCHAR *dst, const WCHAR *src, size_t maxChars);
 void   mo_strcat(WCHAR *dst, const WCHAR *src, size_t maxChars);
+const WCHAR *mo_wcschr(const WCHAR *s, WCHAR c);
 void   mo_load_config(void);
 void   mo_build_suffix(void);
 void   mo_format_u32(ULONG value, WCHAR *buf, size_t bufChars);

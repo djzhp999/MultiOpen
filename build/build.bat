@@ -49,9 +49,9 @@ echo [5/6] MultiOpen.exe
 if errorlevel 1 exit /b 1
 
 echo [6/6] test target
-%X64_CC% -O2 -Wall -Wextra -DUNICODE -D_UNICODE -municode -static -o build\test-out\SingleInstanceDemo64.exe tests\demo\single_instance.c -lshell32
+%X64_CC% -O2 -Wall -Wextra -DUNICODE -D_UNICODE -municode -static -o build\test-out\SingleInstanceDemo64.exe tests\demo\single_instance.c -lshell32 -ladvapi32
 if errorlevel 1 exit /b 1
-%X86_CC% -O2 -Wall -Wextra -DUNICODE -D_UNICODE -municode -static -o build\test-out\SingleInstanceDemo32.exe tests\demo\single_instance.c -lshell32
+%X86_CC% -O2 -Wall -Wextra -DUNICODE -D_UNICODE -municode -static -o build\test-out\SingleInstanceDemo32.exe tests\demo\single_instance.c -lshell32 -ladvapi32
 if errorlevel 1 exit /b 1
 
 echo OK

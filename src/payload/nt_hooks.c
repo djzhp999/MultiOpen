@@ -59,7 +59,9 @@ static LONG NTAPI hook_NtCreateMutant(PHANDLE MutantHandle, ACCESS_MASK DesiredA
 {
     MO_REWRITE_BEGIN()
     LONG status = real_NtCreateMutant(MutantHandle, DesiredAccess, useOa, InitialOwner);
-    mo_diag_record(MO_HOOKID_NT_CREATE_MUTANT, origName, status);
+    if (useOa != ObjectAttributes) {
+        mo_diag_record(MO_HOOKID_NT_CREATE_MUTANT, origName, status);
+    }
     return status;
 }
 
@@ -68,7 +70,9 @@ static LONG NTAPI hook_NtOpenMutant(PHANDLE MutantHandle, ACCESS_MASK DesiredAcc
 {
     MO_REWRITE_BEGIN()
     LONG status = real_NtOpenMutant(MutantHandle, DesiredAccess, useOa);
-    mo_diag_record(MO_HOOKID_NT_OPEN_MUTANT, origName, status);
+    if (useOa != ObjectAttributes) {
+        mo_diag_record(MO_HOOKID_NT_OPEN_MUTANT, origName, status);
+    }
     return status;
 }
 
@@ -80,7 +84,9 @@ static LONG NTAPI hook_NtCreateEvent(PHANDLE EventHandle, ACCESS_MASK DesiredAcc
 {
     MO_REWRITE_BEGIN()
     LONG status = real_NtCreateEvent(EventHandle, DesiredAccess, useOa, EventType, InitialState);
-    mo_diag_record(MO_HOOKID_NT_CREATE_EVENT, origName, status);
+    if (useOa != ObjectAttributes) {
+        mo_diag_record(MO_HOOKID_NT_CREATE_EVENT, origName, status);
+    }
     return status;
 }
 
@@ -89,7 +95,9 @@ static LONG NTAPI hook_NtOpenEvent(PHANDLE EventHandle, ACCESS_MASK DesiredAcces
 {
     MO_REWRITE_BEGIN()
     LONG status = real_NtOpenEvent(EventHandle, DesiredAccess, useOa);
-    mo_diag_record(MO_HOOKID_NT_OPEN_EVENT, origName, status);
+    if (useOa != ObjectAttributes) {
+        mo_diag_record(MO_HOOKID_NT_OPEN_EVENT, origName, status);
+    }
     return status;
 }
 
@@ -101,7 +109,9 @@ static LONG NTAPI hook_NtCreateSemaphore(PHANDLE SemaphoreHandle, ACCESS_MASK De
 {
     MO_REWRITE_BEGIN()
     LONG status = real_NtCreateSemaphore(SemaphoreHandle, DesiredAccess, useOa, InitialCount, MaximumCount);
-    mo_diag_record(MO_HOOKID_NT_CREATE_SEMAPHORE, origName, status);
+    if (useOa != ObjectAttributes) {
+        mo_diag_record(MO_HOOKID_NT_CREATE_SEMAPHORE, origName, status);
+    }
     return status;
 }
 
@@ -110,7 +120,9 @@ static LONG NTAPI hook_NtOpenSemaphore(PHANDLE SemaphoreHandle, ACCESS_MASK Desi
 {
     MO_REWRITE_BEGIN()
     LONG status = real_NtOpenSemaphore(SemaphoreHandle, DesiredAccess, useOa);
-    mo_diag_record(MO_HOOKID_NT_OPEN_SEMAPHORE, origName, status);
+    if (useOa != ObjectAttributes) {
+        mo_diag_record(MO_HOOKID_NT_OPEN_SEMAPHORE, origName, status);
+    }
     return status;
 }
 
@@ -138,18 +150,47 @@ static BOOL is_known_dlls_section(const MO_OBJECT_ATTRIBUTES *oa)
     return FALSE;
 }
 
+static BOOL section_keeps_original(const MO_OBJECT_ATTRIBUTES *oa)
+{
+    const WCHAR *name = attr_name(oa);
+    size_t len;
+
+    if (!name || !name[0]) {
+        return TRUE; /* unnamed section: nothing to rename */
+    }
+    if (is_known_dlls_section(oa)) {
+        return TRUE;
+    }
+    /* Relative single-component names (e.g. "shcore.dll" under the KnownDlls
+     * directory handle) belong to the loader and must not be renamed. */
+    if (oa && oa->RootDirectory != NULL && mo_wcschr(name, L'\\') == NULL) {
+        return TRUE;
+    }
+    len = mo_wcslen(name);
+    if (len >= 4) {
+        const WCHAR *ext = name + len - 4;
+        if (mo_wcsicmp(ext, L".dll") == 0 || mo_wcsicmp(ext, L".exe") == 0 ||
+            mo_wcsicmp(ext, L".sys") == 0) {
+            return TRUE;
+        }
+    }
+    return FALSE;
+}
+
 static LONG NTAPI hook_NtCreateSection(PHANDLE SectionHandle, ACCESS_MASK DesiredAccess,
                                        MO_OBJECT_ATTRIBUTES *ObjectAttributes,
                                        PLARGE_INTEGER MaximumSize, ULONG SectionPageProtection,
                                        ULONG AllocationAttributes, HANDLE FileHandle)
 {
     MO_REWRITE_BEGIN()
-    if (is_known_dlls_section(ObjectAttributes)) {
+    if (section_keeps_original(ObjectAttributes)) {
         useOa = ObjectAttributes;
     }
     LONG status = real_NtCreateSection(SectionHandle, DesiredAccess, useOa, MaximumSize,
                                        SectionPageProtection, AllocationAttributes, FileHandle);
-    mo_diag_record(MO_HOOKID_NT_CREATE_SECTION, origName, status);
+    if (useOa != ObjectAttributes) {
+        mo_diag_record(MO_HOOKID_NT_CREATE_SECTION, origName, status);
+    }
     return status;
 }
 
@@ -157,11 +198,13 @@ static LONG NTAPI hook_NtOpenSection(PHANDLE SectionHandle, ACCESS_MASK DesiredA
                                      MO_OBJECT_ATTRIBUTES *ObjectAttributes)
 {
     MO_REWRITE_BEGIN()
-    if (is_known_dlls_section(ObjectAttributes)) {
+    if (section_keeps_original(ObjectAttributes)) {
         useOa = ObjectAttributes;
     }
     LONG status = real_NtOpenSection(SectionHandle, DesiredAccess, useOa);
-    mo_diag_record(MO_HOOKID_NT_OPEN_SECTION, origName, status);
+    if (useOa != ObjectAttributes) {
+        mo_diag_record(MO_HOOKID_NT_OPEN_SECTION, origName, status);
+    }
     return status;
 }
 
@@ -172,7 +215,9 @@ static LONG NTAPI hook_NtCreateTimer(PHANDLE TimerHandle, ACCESS_MASK DesiredAcc
 {
     MO_REWRITE_BEGIN()
     LONG status = real_NtCreateTimer(TimerHandle, DesiredAccess, useOa, TimerType);
-    mo_diag_record(MO_HOOKID_NT_CREATE_TIMER, origName, status);
+    if (useOa != ObjectAttributes) {
+        mo_diag_record(MO_HOOKID_NT_CREATE_TIMER, origName, status);
+    }
     return status;
 }
 
@@ -181,7 +226,9 @@ static LONG NTAPI hook_NtOpenTimer(PHANDLE TimerHandle, ACCESS_MASK DesiredAcces
 {
     MO_REWRITE_BEGIN()
     LONG status = real_NtOpenTimer(TimerHandle, DesiredAccess, useOa);
-    mo_diag_record(MO_HOOKID_NT_OPEN_TIMER, origName, status);
+    if (useOa != ObjectAttributes) {
+        mo_diag_record(MO_HOOKID_NT_OPEN_TIMER, origName, status);
+    }
     return status;
 }
 
@@ -200,7 +247,9 @@ static LONG NTAPI hook_NtCreateNamedPipeFile(
                                              NamedPipeType, ReadMode, CompletionMode,
                                              MaximumInstances, InboundQuota, OutboundQuota,
                                              DefaultTimeout);
-    mo_diag_record(MO_HOOKID_NT_CREATE_NAMED_PIPE_FILE, origName, status);
+    if (useOa != ObjectAttributes) {
+        mo_diag_record(MO_HOOKID_NT_CREATE_NAMED_PIPE_FILE, origName, status);
+    }
     return status;
 }
 

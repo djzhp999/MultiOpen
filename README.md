@@ -159,6 +159,8 @@ MultiOpen.exe --cli version
 
 > `Inject` 模式与 `Isolated` 不叠加。需要同时隔离环境变量时，请使用注入层面的 Hook（命名对象/文件/注册表）。
 
+> **Weixin 等命名对象/窗口检测型程序**请直接使用 `Inject`（默认 `namedObjects` 即可；仍冲突时再加 `windowHook`、`hideFromEnum`）。`Isolated` / `Both` 不注入 Hook，只改数据目录或并发启动，无法解除命名互斥体锁，常见表现是 E1005、退出码 `0xFFFFFFFF`。
+
 ---
 
 ## Hook 开关

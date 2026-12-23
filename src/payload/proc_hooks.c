@@ -37,14 +37,18 @@ static LONG NTAPI hook_NtOpenProcess(PHANDLE ProcessHandle, ACCESS_MASK DesiredA
                                      MO_CLIENT_ID *ClientId)
 {
     ULONG targetPid = 0;
+    BOOL cleared = FALSE;
     if (ClientId && ClientId->UniqueProcess) {
         targetPid = (ULONG)(ULONG_PTR)ClientId->UniqueProcess;
     }
-    if (targetPid != GetCurrentProcessId()) {
+    if (targetPid != GetCurrentProcessId() && (DesiredAccess & PROCESS_TERMINATE)) {
         DesiredAccess &= ~(ACCESS_MASK)PROCESS_TERMINATE;
+        cleared = TRUE;
     }
     LONG status = real_NtOpenProcess(ProcessHandle, DesiredAccess, ObjectAttributes, ClientId);
-    mo_diag_record(MO_HOOKID_NT_OPEN_PROCESS, NULL, status);
+    if (cleared) {
+        mo_diag_record(MO_HOOKID_NT_OPEN_PROCESS, NULL, status);
+    }
     return status;
 }
 

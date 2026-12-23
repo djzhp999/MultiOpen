@@ -8,7 +8,7 @@
 | E1002 | PE 位数识别失败 | 非法 PE、文件被占用或权限不足；确认是 32/64 位 Windows 可执行文件 |
 | E1003 | 注入失败（`VirtualAllocEx` / `WriteProcessMemory` / `CreateRemoteThread` / 等待超时） | 确认目标未被保护/反注入；杀软可能拦截远程线程；以管理员身份重试 |
 | E1004 | 远程 `LoadLibraryW` 返回 0 或模块未出现 | payload 路径不可达、被拦截，或 payload 初始化失败；查看诊断 |
-| E1005 | 目标启动后秒退 | 可能是单实例锁仍生效或 Hook 导致崩溃；开启对应 Hook 并打开诊断 |
+| E1005 | 目标启动后秒退 | 可能原因：单实例锁仍生效（Race/Isolated/Both 无 Hook）、Hook 导致崩溃、隔离环境不被目标接受；看退出码与诊断。Weixin 等程序请改用 Inject + namedObjects |
 | E1006 | 已有残留实例，Race 必败 | 改用 `Inject`，或先结束旧实例；`--cli instances --exe ...` 可查看 |
 | E1007 | UWP / Store 应用不支持 | 直接不支持，无规避方案 |
 | E1008 | 内嵌 payload 资源缺失或写入失败 | 使用完整构建的 `MultiOpen.exe`；检查 `%LOCALAPPDATA%\MultiOpen\runtime` 写权限与杀软 |
@@ -26,6 +26,20 @@
    - 改名后返回 `0xC0000034`（`STATUS_OBJECT_NAME_NOT_FOUND`）：程序先 `Open` 再 `Create`，第二次调用带后缀找不到对象是预期；若程序因此退出，请尝试在配置里保持该 Hook 关闭。
    - 返回 `0xC0000035`（`STATUS_OBJECT_NAME_COLLISION`）：改名冲突，检查组号是否与旧实例重复。
 3. 逐个关闭其他 Hook 定位（`fileStrongMode`、`registry`、`windowHook` 风险较高）。
+
+### 2.1.1 Weixin 等程序：Isolated / Both 启动即退出（E1005，退出码 4294967295）
+
+日志特征：
+
+```
+[启动] D:\wx\rj\Weixin\Weixin.exe × 3，模式=Isolated，Hook 掩码=0x1
+[E1005] 实例 1 (PID=...) 启动后秒退，退出码 4294967295 (0xFFFFFFFF)
+```
+
+- `Isolated` / `Both` / `Race` **不注入 payload**，只改变数据目录或并发启动；如果目标用命名互斥体、窗口、进程枚举做单实例判断（Weixin 就属于这一类），新实例仍会被拒绝，退出码常见为 `0xFFFFFFFF`（-1）。
+- 正确做法：改用 **Inject + namedObjects**（Weixin 实测 3 实例可同时运行）；若仍被窗口/进程检测挡住，再叠加 `windowHook`、`hideFromEnum`（或直接 `--hooks all`）。
+- 残留检测会把已存在的 Weixin 进程也算进去，所以 `Race` 会报 E1006；这是预期行为，不代表 Inject 不可用。
+- 升级到 v0.1.1 后，`registry` 开关不再改名 `\Registry\Machine`、`\Registry\User\<SID>` 等 hive 根；`NtCreateSection` / `NtOpenSection` 不再改名 KnownDlls 区段（日志里不会再出现大量 `NtOpenSection ... xxx.dll` 的 0xC0000034），全开 Hook（0x3F）时稳定性更好。
 
 ### 2.2 注入被杀软/EDR 拦截
 

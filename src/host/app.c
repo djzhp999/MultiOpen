@@ -529,9 +529,17 @@ BOOL app_launch(const TargetConfig *t, int count, int stabilizeMs, BOOL bindJob,
                 mo_log(log, ctx, L"[成功] 实例 %d PID=%lu 运行中", i + 1, slot->pid);
             } else {
                 WCHAR err[MO_ERROR_TEXT_LEN];
-                mo_swprintf(err, MO_ERROR_TEXT_LEN,
-                         L"[E1005] 实例 %d (PID=%lu) 启动后秒退，退出码 %lu；请检查 Hook 开关或启用诊断",
-                         i + 1, slot->pid, exitCode);
+                if (isInject) {
+                    mo_swprintf(err, MO_ERROR_TEXT_LEN,
+                             L"[E1005] 实例 %d (PID=%lu) 启动后秒退，退出码 %lu (0x%08lX)；请检查 Hook 开关或启用诊断",
+                             i + 1, slot->pid, exitCode, exitCode);
+                } else {
+                    mo_swprintf(err, MO_ERROR_TEXT_LEN,
+                             L"[E1005] 实例 %d (PID=%lu) 启动后秒退，退出码 %lu (0x%08lX)；%ls 模式未注入 Hook，目标仍受命名对象/文件/窗口锁限制时请改用 Inject + namedObjects",
+                             i + 1, slot->pid, exitCode, exitCode,
+                             t->mode == MODE_ISOLATED ? L"Isolated" :
+                             (t->mode == MODE_BOTH ? L"Both" : L"Race"));
+                }
                 report_error(rep, L"%ls", err);
                 mo_log(log, ctx, L"%ls", err);
             }
@@ -648,8 +656,11 @@ static void diag_dump_records(PVOID view, DWORD pid, MoLogFn log, void *ctx)
         total = 0;
     }
     start = total > MO_DIAG_SLOTS ? total - MO_DIAG_SLOTS : 0;
-    mo_log(log, ctx, L"[诊断] PID %lu: 共 %ld 条记录（显示最后 %d 条）", pid, total,
-           (int)(total - start));
+    if (start < total - 128) {
+        start = total - 128;
+    }
+    mo_log(log, ctx, L"[诊断] PID %lu: 共 %ld 条记录（显示最后 %ld 条）", pid, total,
+           total - start);
     for (idx = start; idx < total; idx++) {
         MO_DIAG_RECORD *rec = (MO_DIAG_RECORD *)((BYTE *)view + MO_DIAG_HEADER_SIZE) +
                               (idx % MO_DIAG_SLOTS);
