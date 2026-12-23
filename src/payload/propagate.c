@@ -81,7 +81,9 @@ static BOOL create_process_common(BOOL isWide, void *realFn,
         flags2 |= CREATE_SUSPENDED;
         addedSuspended = TRUE;
     }
-    if (!skip && env != NULL) {
+    if (!skip && isWide && env != NULL) {
+        /* CreateProcessA may receive an ANSI environment block; only the wide
+         * API has a layout we can safely parse and merge. */
         env2 = mo_env_with_overrides(env);
     }
 
