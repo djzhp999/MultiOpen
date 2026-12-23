@@ -1,0 +1,14 @@
+# build outputs
+/build/out/
+/build/obj/
+/build/test-out/
+*.o
+*.obj
+*.tmp
+
+# editor / OS
+.vs/
+.vscode/
+*.user
+Thumbs.db
+Desktop.ini

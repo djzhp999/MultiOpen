@@ -1,0 +1,4 @@
+#include "resource.h"
+IDR_PAYLOAD64 RCDATA "build/out/payload64.dll"
+IDR_PAYLOAD32 RCDATA "build/out/payload32.dll"
+IDR_INJECT32  RCDATA "build/out/Inject32.exe"
