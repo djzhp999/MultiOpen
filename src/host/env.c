@@ -8,17 +8,43 @@
 #include "app.h"
 #include <stdlib.h>
 
+static size_t env_entry_name_length(const WCHAR *entry)
+{
+    const WCHAR *eq;
+    if (!entry) {
+        return 0;
+    }
+    /* A leading '=' belongs to the name ("=C:=C:\..."), so the separator is
+     * the next '='. */
+    eq = (entry[0] == L'=') ? wcschr(entry + 1, L'=') : wcschr(entry, L'=');
+    return eq ? (size_t)(eq - entry) : wcslen(entry);
+}
+
 static int env_entry_cmp(const void *a, const void *b)
 {
     const WCHAR *sa = *(const WCHAR *const *)a;
     const WCHAR *sb = *(const WCHAR *const *)b;
+    size_t la = env_entry_name_length(sa);
+    size_t lb = env_entry_name_length(sb);
+    size_t common = la < lb ? la : lb;
+    int r;
+
     /*
-     * Windows requires the environment block to be sorted in case-insensitive
-     * ordinal (uppercase) order. _wcsicmp uses lowercase ordering, which sorts
-     * characters such as '_' differently and makes GetEnvironmentVariableW's
-     * internal search miss variables. CompareStringOrdinal matches Windows.
+     * Windows sorts the environment block by variable NAME, case-insensitively,
+     * in ordinal (uppercase) order. Comparing whole "NAME=value" strings is
+     * wrong: for example '(' < '=' would put "ProgramFiles(x86)" before
+     * "ProgramFiles". Comparing the names first and only using the length (and
+     * then the value) as tie-breakers matches the expected order.
      */
-    return CompareStringOrdinal(sa, -1, sb, -1, TRUE) - CSTR_EQUAL;
+    r = CompareStringOrdinal(sa, (int)common, sb, (int)common, TRUE);
+    if (r != CSTR_EQUAL) {
+        return r - CSTR_EQUAL;
+    }
+    if (la != lb) {
+        return la < lb ? -1 : 1;
+    }
+    r = CompareStringOrdinal(sa, -1, sb, -1, TRUE);
+    return r - CSTR_EQUAL;
 }
 
 static BOOL env_name_matches(const WCHAR *entry, const WCHAR *name)
