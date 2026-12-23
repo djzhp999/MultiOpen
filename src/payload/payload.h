@@ -60,6 +60,9 @@ typedef struct _MO_STATE {
     BOOL   diagEnvSeen;
     WCHAR  diagMapName[64];
     PVOID  diagView;
+    WCHAR  selfPath[600];              /* full path of this payload DLL */
+    DWORD  childPids[32];              /* child processes we injected into */
+    volatile LONG childPidCount;
 } MO_STATE;
 
 extern MO_STATE g_mo;
@@ -77,6 +80,11 @@ void   mo_load_config(void);
 void   mo_build_suffix(void);
 void   mo_format_u32(ULONG value, WCHAR *buf, size_t bufChars);
 int    mo_role_uint(ULONG value, WCHAR *buf, size_t bufChars);
+
+/* util.c: environment helpers / child tracking */
+LPVOID mo_env_with_overrides(LPVOID envBlock);
+void   mo_note_child_pid(DWORD pid);
+BOOL   mo_is_child_pid(DWORD pid);
 
 /* payload.c */
 BOOL mo_rewrite_object_attrs(const MO_OBJECT_ATTRIBUTES *in, MO_OBJECT_ATTRIBUTES *out,
@@ -99,5 +107,6 @@ BOOL mo_install_file_hooks(void);
 BOOL mo_install_reg_hooks(void);
 BOOL mo_install_proc_hooks(void);
 BOOL mo_install_win_hooks(void);
+BOOL mo_install_create_hooks(void);
 
 #endif /* MO_PAYLOAD_H */

@@ -65,9 +65,19 @@
 - 想要确定性结果请使用 `Inject`。
 - Race 成功数与失败数都会如实写入日志和 `LaunchReport`。
 
-### 2.6 子进程仍然冲突
+### 2.6 子进程仍然冲突 / 主窗口一直转圈
 
-当前 payload 只注入目标主进程。若单实例锁是在子进程中建立/检测的，宿主看不到也 Hook 不到。这是已知限制；可尝试 `Isolated` 或 `Both` 改变子进程的数据目录来规避基于路径的锁。
+payload 会通过 `CreateProcessW/A` Hook 把子进程一起注入（v0.1.4 起）。如果主进程启动后卡在加载转圈，通常是没有传播成功，导致主进程把命名对象改名成 `_G<组号>`、子进程却按原名查找：
+
+1. 先确认版本是 v0.1.4 或更新；日志中应能看到模式为 `Inject`。
+2. 子进程若走 `CreateProcessW/A` 且同位数，会自动注入；以下情况不会：
+   - x64 目标启动 32 位子进程（需要额外 32 位中转，当前不支持嵌套传播）；
+   - 子进程在沙箱/受限令牌中创建，`VirtualAllocEx`/`CreateRemoteThread` 被拒绝；
+   - 目标直接调用 `NtCreateUserProcess`（Chromium 默认不是，某些定制程序会）；
+   - 带 `DEBUG_PROCESS` 或 `CREATE_PROTECTED_PROCESS` 创建的子进程。
+3. 可临时关闭 `namedObjects` 之外的 Hook 再试（`--hooks namedObjects`），并用 `--diag` 看主进程改了哪些对象名；若日志里出现子进程相关的对象名被改名但子进程没有诊断记录，说明该子进程未被注入。
+4. 仍不行时，这类程序当前无法只靠本体 Hook 完整支持，请记录程序名与日志。
+
 
 ### 2.7 Race/Isolated 正常，Inject 失败
 

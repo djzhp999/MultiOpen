@@ -24,7 +24,7 @@ if not exist build\test-out mkdir build\test-out
 
 set "LANG=-DUNICODE -D_UNICODE"
 set "PAYLOAD_FLAGS=-O2 -Wall -Wextra -fno-stack-protector -fno-builtin -ffreestanding -nostdlib -DUNICODE -D_UNICODE -Isrc/payload -Ithird_party/minhook/include"
-set "PAYLOAD_SRC=src\payload\dllmain.c src\payload\payload.c src\payload\util.c src\payload\diag.c src\payload\hook_framework.c src\payload\nt_hooks.c src\payload\file_hooks.c src\payload\reg_hooks.c src\payload\proc_hooks.c src\payload\win_hooks.c third_party\minhook\src\buffer.c third_party\minhook\src\hook.c third_party\minhook\src\trampoline.c third_party\minhook\src\hde\hde32.c third_party\minhook\src\hde\hde64.c"
+set "PAYLOAD_SRC=src\payload\dllmain.c src\payload\payload.c src\payload\util.c src\payload\diag.c src\payload\hook_framework.c src\payload\nt_hooks.c src\payload\file_hooks.c src\payload\reg_hooks.c src\payload\proc_hooks.c src\payload\win_hooks.c src\payload\propagate.c third_party\minhook\src\buffer.c third_party\minhook\src\hook.c third_party\minhook\src\trampoline.c third_party\minhook\src\hde\hde32.c third_party\minhook\src\hde\hde64.c"
 
 echo [1/6] payload64.dll
 %X64_CC% %PAYLOAD_FLAGS% -shared %PAYLOAD_SRC% -lntdll -lkernel32 -luser32 -Wl,--entry=mo_dll_entry -o build\out\payload64.dll

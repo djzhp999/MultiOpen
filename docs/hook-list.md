@@ -67,6 +67,19 @@
 
 限制：只处理类 5；不修改内核态数据；`NtQuerySystemInformation` 的其他调用方不受影响。
 
+## 4.5 子进程传播（payload 启用任意 Hook 时自动安装）
+
+| Hook 函数 | 行为 |
+|---|---|
+| `kernelbase!CreateProcessW` | 若调用方未指定 `CREATE_SUSPENDED` 且不是调试/受保护进程：临时加上 `CREATE_SUSPENDED` 创建子进程 → 向子进程注入同一 payload DLL → 恢复线程；若调用方本来就要挂起，则只注入不恢复 |
+| `kernelbase!CreateProcessA` | 同上 |
+
+- 子进程通过继承的环境变量获得相同的 `ProcessGroup` 与 Hook 掩码，因此整棵进程树使用同一命名空间（`name_G<组号>`），主进程与子进程之间的命名对象 IPC 仍然互通。
+- 若调用方传入自定义环境块（`lpEnvironment != NULL`），会把 `ProcessGroup`、`MultiOpenHooks`、`MultiOpenStrongSuffixes`、`MultiOpenHideName`、`MultiOpenDiag`、`MultiOpenDiagMap` 合并替换后传入，并保持 Windows 要求的按变量名序数排序。
+- 不传播：x64 主进程的 32 位子进程（`IsWow64Process`）、`CREATE_PROTECTED_PROCESS`、带 `DEBUG_PROCESS`/`DEBUG_ONLY_THIS_PROCESS` 的创建；注入失败（沙箱/受限令牌/反注入）时静默放行原进程。
+- 由于子进程会递归安装同一套 Hook，孙子进程也会继续传播。
+- 该模块不产生诊断记录（诊断记录仍只覆盖对象改名/权限拦截）。
+
 ## 5. 窗口（开关 `windowHook`，默认关）
 
 | Hook 函数 | HookId | 行为 |
@@ -74,6 +87,8 @@
 | `RegisterClassExW/A`、`RegisterClassW/A` | 25 / 26（Ex） | 仅对字符串类名追加后缀，并记录“原名 → 后缀名”映射 |
 | `CreateWindowExW/A` | 23 / 24 | ① 类名命中映射时使用后缀类名；② 顶层窗口（非 `WS_CHILD`）的非空标题追加后缀 |
 | `FindWindowW/A`、`FindWindowExW/A` | 19–22 | 先按原参数查找，只返回属于当前进程的窗口；未命中或命中他进程时，用“后缀类名 + 后缀标题”重试，只接受当前进程结果 |
+
+归属判断（`FindWindow` 过滤）：窗口属于当前进程、类名/标题带本组 `_G<组号>` 后缀（同组进程树中的子进程窗口），或属于本进程注入过的子进程 PID 时视为“自己的窗口”，否则返回 NULL。这样主进程仍能找到被重命名的自己的窗口/子进程窗口，而其他实例的窗口对其他实例不可见。
 
 为什么要类名映射：
 

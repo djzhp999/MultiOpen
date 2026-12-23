@@ -23,10 +23,15 @@ BOOL WINAPI DllMain(HINSTANCE instance, DWORD reason, LPVOID reserved)
 
         /* Safety default: without ProcessGroup the payload does nothing. */
         if (g_mo.group[0] != 0 && g_mo.hooks != 0) {
+            GetModuleFileNameW(instance, g_mo.selfPath, 600);
+            g_mo.selfPath[599] = 0;
             mo_build_suffix();
             mo_diag_init();
 
             if (MH_Initialize() == MH_OK) {
+                /* Propagate the payload into every child process created by
+                 * the target so the whole tree shares the same object names. */
+                mo_install_create_hooks();
                 if (g_mo.hooks & MO_HOOK_NAMED_OBJECTS) {
                     mo_install_named_hooks();
                 }

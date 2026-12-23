@@ -210,7 +210,8 @@ build\out\MultiOpen.exe --cli launch --exe build\test-out\SingleInstanceDemo64.e
 
 ## 已知限制
 
-- **只注入目标主进程**：目标自行创建的子进程不会自动加载 payload（环境变量会继承，但没有 Hook）。因此依赖子进程完成单实例检查的程序可能仍会检测到冲突。
+- **子进程传播**：payload 会 Hook `kernelbase!CreateProcessW/A`，把目标自行创建的子进程（渲染器、crashpad_handler 等）也注入同一 payload，使其共享同一 `ProcessGroup` 命名空间；否则主进程改名后子进程找不到对象，微信这类程序会卡在加载转圈。
+  - 不传播的情况：跨位数子进程（x64 主进程创建 32 位子进程）、受保护进程（`CREATE_PROTECTED_PROCESS`）、带调试标志（`DEBUG_PROCESS`/`DEBUG_ONLY_THIS_PROCESS`）创建的子进程、沙箱/受限令牌拒绝注入的子进程、以及不走 `CreateProcessW/A` 直接调用 `NtCreateUserProcess` 的子进程。
 - **窗口 Hook 的副作用**：顶层窗口标题会带 `_G<组号>` 后缀；挂接 `RegisterClassEx` 后 `GetClassName` 返回带后缀的类名。应用若对标题/类名做硬编码比较，可能行为异常。
 - **注册表**：不重定向 HKLM；仅追加后缀，不复制已有键值。
 - **文件强模式**：只放宽共享访问，不处理 `LockFileEx` 字节范围锁。

@@ -179,6 +179,17 @@ try {
     Check 'legacy config: 2 STARTED lines' ((Count-In-Output $log7c 'STARTED') -eq 2) ("got " + (Count-In-Output $log7c 'STARTED'))
     Kill-Demo
 
+    # ---- 7d. Child processes inherit payload hooks (process tree namespace) ----
+    Kill-Demo
+    $log7d = Join-Path $logDir 'propagate.log'
+    $r = Invoke-Host @('--cli','launch','--exe',$demo64,'--mode','inject','--count','2',
+                       '--hooks','namedObjects','--stabilize','1000',
+                       '--args',"--mutex MultiOpenSmokeProp --spawn-child --run 2500 --logfile `"$log7d`"")
+    Check 'propagation: 2 parent STARTED lines' ((Count-In-Output $log7d 'STARTED') -eq 2) ("got " + (Count-In-Output $log7d 'STARTED'))
+    Check 'propagation: children share parent namespace' ((Count-In-Output $log7d 'ALREADY_RUNNING') -eq 2) ("got " + (Count-In-Output $log7d 'ALREADY_RUNNING'))
+    Check 'propagation: child exit code 3' ((Count-In-Output $log7d 'CHILD_EXIT=3') -eq 2) ("got " + (Count-In-Output $log7d 'CHILD_EXIT=3'))
+    Kill-Demo
+
     # ---- 8. Diagnostic dump should print hook records ----
     Kill-Demo
     $log8 = Join-Path $logDir 'diag.log'

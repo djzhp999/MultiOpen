@@ -162,11 +162,12 @@ x64 宿主不能把 32 位 DLL 注入 32 位进程，故释放并启动 `Inject3
 3. **窗口采用“注册表映射 + 仅顶层标题后缀”**：只为通过 `RegisterClass(Ex)` 注册的类追加后缀，绝不改写 `Button`/`Edit` 等系统类；子控件文本保持不变。
 4. **FindWindow 双重策略**：先按原参数查找，只接受属于当前进程的窗口；未命中再用带后缀的类/标题重试，保证目标还能找到自己的窗口。
 5. **32 位握手采用“注入后等待宿主放行”**：避免宿主还没来得及绑定 Job，目标就派生了子进程。
-6. **诊断走共享内存**：不写文件、不依赖调试器，宿主在实例启动后直接映射读取。
+6. **诊断走共享内存**：宿主创建映射，payload 打开写入；宿主在实例启动后直接读取。
+7. **子进程传播**：Hook `kernelbase!CreateProcessW/A`，注入子进程使其继承 `ProcessGroup` 命名空间；`FindWindow` 的归属判断也接受带同组后缀类名/标题的窗口以及已注入的子进程 PID，避免主进程与子进程互相“看不见”导致卡加载。
 
 ## 7. 已知架构限制
 
-- 子进程不自动注入：仅目标主进程带 Hook；子进程虽然继承 `ProcessGroup`，但没有 payload 就没有 Hook。后续可在 payload 中 Hook 进程创建并向子进程注入。
+- 子进程传播：payload 在 `kernelbase!CreateProcessW/A` 上安装 Hook，强制子进程挂起创建、向子进程注入同一 payload 后再恢复；若调用方传入自定义环境块，会把 `ProcessGroup`/`MultiOpenHooks`/`MultiOpenStrongSuffixes`/`MultiOpenHideName`/`MultiOpenDiag`/`MultiOpenDiagMap` 合并进去并保持 Windows 要求的序数排序。不传播：跨位数子进程、`CREATE_PROTECTED_PROCESS`、带 `DEBUG_PROCESS`/`DEBUG_ONLY_THIS_PROCESS` 的子进程、注入被沙箱拒绝的子进程、以及直接调用 `NtCreateUserProcess` 的创建路径。
 - 不处理直接 `syscall` 绕过；不处理内核驱动/反作弊。
 - `NtQuerySystemInformation` 过滤在用户态调用返回的缓冲区上原地摘链，不修改内核数据；若调用方只用 `ReturnLength` 而不遍历链表，隐藏不会生效（罕见）。
 - 窗口 Hook 影响 `GetClassName`/顶层标题，存在破坏硬编码比较的风险。

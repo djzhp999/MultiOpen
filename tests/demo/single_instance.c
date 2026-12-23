@@ -65,6 +65,7 @@ int wmain(int argc, wchar_t **argv)
     const wchar_t *logPath = NULL;
     int useWindow = 0;
     int regCheck = 0;
+    int spawnChild = 0;
     DWORD runMs = 4000;
     HANDLE mutex = NULL;
     HANDLE lockFile = NULL;
@@ -81,6 +82,8 @@ int wmain(int argc, wchar_t **argv)
             useWindow = 1;
         } else if (wcscmp(argv[i], L"--regcheck") == 0) {
             regCheck = 1;
+        } else if (wcscmp(argv[i], L"--spawn-child") == 0) {
+            spawnChild = 1;
         } else if (wcscmp(argv[i], L"--run") == 0 && i + 1 < argc) {
             runMs = (DWORD)wcstoul(argv[++i], NULL, 10);
         } else if (wcscmp(argv[i], L"--logfile") == 0 && i + 1 < argc) {
@@ -152,6 +155,31 @@ int wmain(int argc, wchar_t **argv)
     }
 
     dlog("STARTED pid=%lu\n", GetCurrentProcessId());
+
+    if (spawnChild && mutexName) {
+        WCHAR self_path[1024];
+        WCHAR cmd[2048];
+        STARTUPINFOW si;
+        PROCESS_INFORMATION pi;
+        DWORD exitCode = 0;
+
+        if (GetModuleFileNameW(NULL, self_path, 1024) > 0) {
+            swprintf(cmd, 2048, L"\"%ls\" --mutex %ls --run 600 --logfile \"%ls\"",
+                     self_path, mutexName, logPath ? logPath : L"");
+            memset(&si, 0, sizeof(si));
+            si.cb = sizeof(si);
+            memset(&pi, 0, sizeof(pi));
+            if (CreateProcessW(NULL, cmd, NULL, NULL, FALSE, 0, NULL, NULL, &si, &pi)) {
+                WaitForSingleObject(pi.hProcess, 10000);
+                GetExitCodeProcess(pi.hProcess, &exitCode);
+                CloseHandle(pi.hThread);
+                CloseHandle(pi.hProcess);
+                dlog("CHILD_EXIT=%lu\n", exitCode);
+            } else {
+                dlog("CHILD_SPAWN_FAILED err=%lu\n", GetLastError());
+            }
+        }
+    }
 
     if (useWindow) {
         pump(runMs);

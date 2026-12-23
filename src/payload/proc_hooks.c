@@ -141,6 +141,38 @@ static void filter_process_snapshot(PVOID buffer, ULONG length)
         }
     } while (changed);
 
+    /*
+     * Also keep our ancestors visible: a child process (injected by the
+     * CreateProcess hook) must still be able to see its parent, which usually
+     * has the same image name as the child. Ancestors are marked after the
+     * descendant propagation so their other children (siblings of this
+     * process, e.g. other multi-open instances) remain hidden.
+     */
+    {
+        DWORD cur = selfPid;
+        for (int depth = 0; depth < 32; depth++) {
+            DWORD parent = 0;
+            BOOL found = FALSE;
+            for (ULONG i = 0; i < count; i++) {
+                if (entries[i].pid == cur) {
+                    parent = entries[i].ppid;
+                    found = TRUE;
+                    break;
+                }
+            }
+            if (!found || parent == 0 || parent == cur) {
+                break;
+            }
+            for (ULONG i = 0; i < count; i++) {
+                if (entries[i].pid == parent) {
+                    kept[i] = 1;
+                    break;
+                }
+            }
+            cur = parent;
+        }
+    }
+
     /* Unlink hidden entries in place: kept entries never move, so all internal
      * pointers (ImageName.Buffer, thread arrays) stay valid. */
     {

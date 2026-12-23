@@ -200,11 +200,22 @@ static BOOL is_class_string_a(LPCSTR cls)
 static BOOL window_is_ours(HWND hwnd)
 {
     DWORD pid = 0;
+    WCHAR buf[256];
     if (!hwnd) {
         return FALSE;
     }
     GetWindowThreadProcessId(hwnd, &pid);
-    return pid == GetCurrentProcessId();
+    if (pid == GetCurrentProcessId()) {
+        return TRUE;
+    }
+    /* Windows of our injected children carry the same group suffix. */
+    if (GetClassNameW(hwnd, buf, 256) > 0 && mo_ends_with_suffix(buf)) {
+        return TRUE;
+    }
+    if (GetWindowTextW(hwnd, buf, 256) > 0 && mo_ends_with_suffix(buf)) {
+        return TRUE;
+    }
+    return mo_is_child_pid(pid);
 }
 
 static void diag_record_a(ULONG hookId, const char *name)
