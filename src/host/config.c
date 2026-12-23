@@ -14,6 +14,7 @@
 #include "../../third_party/jsmn/jsmn.h"
 
 #define MO_CONFIG_MAX_TOKENS 2048
+#define MO_CONFIG_VERSION 2
 
 typedef struct _WBuf {
     WCHAR *buf;
@@ -442,6 +443,7 @@ BOOL config_load(AppConfig *cfg, const WCHAR *path, MoLogFn log, void *ctx)
     BOOL success = FALSE;
 
     memset(cfg, 0, sizeof(*cfg));
+    cfg->version = 0;
     file = CreateFileW(path, GENERIC_READ, FILE_SHARE_READ | FILE_SHARE_WRITE, NULL,
                        OPEN_EXISTING, FILE_ATTRIBUTE_NORMAL, NULL);
     if (file == INVALID_HANDLE_VALUE) {
@@ -483,6 +485,11 @@ BOOL config_load(AppConfig *cfg, const WCHAR *path, MoLogFn log, void *ctx)
     for (int p = 0; p < toks[0].size; p++) {
         const jsmntok_t *key = &toks[i++];
         const jsmntok_t *val = &toks[i];
+        if (tok_eq(js, key, "version")) {
+            cfg->version = parse_u32_tok(js, val, 0);
+            i = skip_tokens(toks, i);
+            continue;
+        }
         if (tok_eq(js, key, "targets") && val->type == JSMN_ARRAY) {
             int arrIndex = i + 1;
             for (int e = 0; e < val->size; e++) {
@@ -502,6 +509,21 @@ BOOL config_load(AppConfig *cfg, const WCHAR *path, MoLogFn log, void *ctx)
     }
     HeapFree(GetProcessHeap(), 0, data);
     (void)success;
+
+    /*
+     * Migration from pre-versioned configs: older configs were saved by the
+     * old GUI where Isolated/Both/Race were easy to pick and persisted; the
+     * simplified GUI promises Inject + namedObjects for programs like Weixin.
+     * Reset such legacy targets to Inject once; after this the config carries
+     * "version": 2 and later explicit choices are preserved.
+     */
+    if (cfg->version < MO_CONFIG_VERSION) {
+        for (int t = 0; t < cfg->targetCount; t++) {
+            if (cfg->targets[t].mode != MODE_INJECT) {
+                cfg->targets[t].mode = MODE_INJECT;
+            }
+        }
+    }
     return TRUE;
 }
 
@@ -516,7 +538,7 @@ BOOL config_save(const AppConfig *cfg, const WCHAR *path, MoLogFn log, void *ctx
     BOOL ok;
 
     memset(&b, 0, sizeof(b));
-    wb_append(&b, L"{\n  \"targets\": [\n");
+    wb_appendf(&b, L"{\n  \"version\": %d,\n  \"targets\": [\n", MO_CONFIG_VERSION);
     for (int i = 0; i < cfg->targetCount; i++) {
         const TargetConfig *t = &cfg->targets[i];
         wb_append(&b, L"    {\n      \"name\": ");

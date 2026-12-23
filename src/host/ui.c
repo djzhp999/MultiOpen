@@ -459,7 +459,7 @@ static LRESULT CALLBACK wnd_proc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lPar
         }
         update_summary();
         layout_window();
-        append_log_direct(L"[提示] 选好程序后点「启动多开」即可；默认 Inject + 命名对象改名。");
+        append_log_direct(L"[提示] 选好程序后点「启动多开」；实际生效的模式与 Hook 见上方「当前：」一行。");
         return 0;
 
     case WM_COMMAND:
@@ -531,6 +531,10 @@ int ui_main(HINSTANCE instance, int showCmd)
     (void)showCmd;
     g_inst = instance;
     config_load(&g_app.cfg, g_app.configPath, NULL, NULL);
+    if (g_app.cfg.targetCount > 0 && g_app.cfg.version < 2) {
+        /* Persist the one-time migration to Inject so it is not repeated. */
+        config_save(&g_app.cfg, g_app.configPath, NULL, NULL);
+    }
 
     memset(&wc, 0, sizeof(wc));
     wc.style = CS_HREDRAW | CS_VREDRAW;

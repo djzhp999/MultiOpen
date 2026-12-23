@@ -8,7 +8,7 @@
 #include <stddef.h>
 #include "../common/protocol.h"
 
-#define MO_VERSION_STRING L"0.1.2"
+#define MO_VERSION_STRING L"0.1.3"
 
 #define MO_MAX_TARGETS    32
 #define MO_MAX_INSTANCES  64
@@ -61,6 +61,7 @@ typedef struct _TargetConfig {
 } TargetConfig;
 
 typedef struct _AppConfig {
+    int version;            /* config schema version; see MO_CONFIG_VERSION */
     int targetCount;
     TargetConfig targets[MO_MAX_TARGETS];
 } AppConfig;

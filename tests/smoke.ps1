@@ -157,6 +157,28 @@ try {
     Check 'all hooks: no NtOpenSection noise in diag' (-not ($r.Output -match 'NtOpenSection')) $r.Output
     Kill-Demo
 
+    # ---- 7c. Legacy config (no version, mode=isolated) must migrate to Inject ----
+    Kill-Demo
+    $legacyCfg = Join-Path $logDir 'legacy.json'
+    $log7c = Join-Path $logDir 'legacy.log'
+    $legacyTarget = [ordered]@{
+        name = 'LegacyDemo'
+        exePath = $demo64
+        workDir = $TestOut
+        args = "--mutex MultiOpenSmokeLegacy --run 2000 --logfile `"$log7c`""
+        mode = 'isolated'
+        count = 2
+        hooks = [ordered]@{
+            namedObjects = $true; fileLock = $false; registry = $false
+            denyTerminate = $false; hideFromEnum = $false; windowHook = $false
+        }
+    }
+    @{ targets = @($legacyTarget) } | ConvertTo-Json -Depth 6 | Set-Content -Path $legacyCfg -Encoding UTF8
+    $r = Invoke-Host @('--cli','launch','--config',$legacyCfg,'--target','LegacyDemo','--count','2','--stabilize','800')
+    Check 'legacy config: migrated to Inject mode' ($r.Output -match '模式=Inject') $r.Output
+    Check 'legacy config: 2 STARTED lines' ((Count-In-Output $log7c 'STARTED') -eq 2) ("got " + (Count-In-Output $log7c 'STARTED'))
+    Kill-Demo
+
     # ---- 8. Diagnostic dump should print hook records ----
     Kill-Demo
     $log8 = Join-Path $logDir 'diag.log'
