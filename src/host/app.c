@@ -407,6 +407,15 @@ BOOL app_launch(const TargetConfig *t, int count, int stabilizeMs, BOOL bindJob,
         }
 
         env = env_build(ov, oc);
+        if (env && t->diag) {
+            const WCHAR *e = env;
+            while (*e) {
+                if (_wcsnicmp(e, L"MultiOpenDiag=", 14) == 0) {
+                    mo_log(log, ctx, L"[调试] 环境块包含 %ls", e);
+                }
+                e += wcslen(e) + 1;
+            }
+        }
         if (!env) {
             mo_swprintf(slot->error, MO_ERROR_TEXT_LEN, L"[E1011] 实例 %d: 构造环境块失败", i + 1);
             slot->hasError = TRUE;

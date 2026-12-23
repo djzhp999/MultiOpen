@@ -52,6 +52,9 @@ void mo_diag_init(void)
     DWORD pid;
 
     if (!g_mo.diagEnabled) {
+        if (g_mo.diagEnvSeen) {
+            diag_fail(0, 0); /* env present but value was not "1" */
+        }
         return;
     }
 

@@ -213,8 +213,11 @@ void mo_load_config(void)
     mo_load_strong_suffixes();
 
     n = GetEnvironmentVariableW(MO_ENV_DIAG, buf, 16);
-    if (n > 0 && n < 16 && buf[0] == L'1') {
-        g_mo.diagEnabled = TRUE;
+    if (n > 0 && n < 16) {
+        g_mo.diagEnvSeen = TRUE;
+        if (buf[0] == L'1') {
+            g_mo.diagEnabled = TRUE;
+        }
     }
 }
 

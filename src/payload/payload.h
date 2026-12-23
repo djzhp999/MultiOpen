@@ -57,6 +57,7 @@ typedef struct _MO_STATE {
     WCHAR  strongSuffixes[MO_MAX_STRONG_SUFFIXES][MO_MAX_SUFFIX_CHARS + 1];
     int    strongSuffixCount;
     BOOL   diagEnabled;
+    BOOL   diagEnvSeen;
     WCHAR  diagMapName[64];
     PVOID  diagView;
 } MO_STATE;
