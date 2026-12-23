@@ -169,13 +169,14 @@ try {
         mode = 'isolated'
         count = 2
         hooks = [ordered]@{
-            namedObjects = $true; fileLock = $false; registry = $false
-            denyTerminate = $false; hideFromEnum = $false; windowHook = $false
+            namedObjects = $true; fileLock = $true; registry = $true
+            denyTerminate = $true; hideFromEnum = $true; windowHook = $true
         }
     }
     @{ targets = @($legacyTarget) } | ConvertTo-Json -Depth 6 | Set-Content -Path $legacyCfg -Encoding UTF8
     $r = Invoke-Host @('--cli','launch','--config',$legacyCfg,'--target','LegacyDemo','--count','2','--stabilize','800')
     Check 'legacy config: migrated to Inject mode' ($r.Output -match '模式=Inject') $r.Output
+    Check 'legacy config: hooks reset to namedObjects only' ($r.Output -match 'Hook 掩码=0x1') $r.Output
     Check 'legacy config: 2 STARTED lines' ((Count-In-Output $log7c 'STARTED') -eq 2) ("got " + (Count-In-Output $log7c 'STARTED'))
     Kill-Demo
 

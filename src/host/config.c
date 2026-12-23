@@ -519,8 +519,24 @@ BOOL config_load(AppConfig *cfg, const WCHAR *path, MoLogFn log, void *ctx)
      */
     if (cfg->version < MO_CONFIG_VERSION) {
         for (int t = 0; t < cfg->targetCount; t++) {
-            if (cfg->targets[t].mode != MODE_INJECT) {
-                cfg->targets[t].mode = MODE_INJECT;
+            TargetConfig *tc = &cfg->targets[t];
+            /*
+             * Legacy targets often carry experimental settings from the old
+             * GUI (Isolated/Both, all hooks incl. denyTerminate/windowHook...).
+             * Reset to the safe simplified-GUI default once: Inject +
+             * namedObjects only. After saving as version 2, later explicit
+             * choices are preserved.
+             */
+            tc->mode = MODE_INJECT;
+            tc->hooks.namedObjects = TRUE;
+            tc->hooks.fileStrongMode = FALSE;
+            tc->hooks.registry = FALSE;
+            tc->hooks.denyTerminate = FALSE;
+            tc->hooks.hideFromEnum = FALSE;
+            tc->hooks.windowHook = FALSE;
+            tc->diag = FALSE;
+            if (!tc->hooks.strongSuffixes[0]) {
+                wcscpy(tc->hooks.strongSuffixes, L".lock;.pid;.mutex");
             }
         }
     }

@@ -138,7 +138,7 @@ MultiOpen.exe --cli version
 
 `strongSuffixes` 同时接受分号分隔字符串与字符串数组（兼容设计文档中的数组写法）。`fileLock` 与 `fileStrongMode` 等价，读取时任一为 `true` 即开启文件强模式。
 
-**配置版本迁移**：没有 `"version"` 字段的旧配置在首次加载时仍可用，但模式会被一次性重置为 `Inject`（旧版 GUI 容易把 `Isolated` 等模式存进配置，而 `Isolated`/`Both` 不注入 Hook，对微信等命名对象型程序无效）；之后保存会带上 `"version": 2`，你在高级设置里做的显式选择会被保留。
+**配置版本迁移**：没有 `"version"` 字段的旧配置在首次加载时会做一次性迁移——模式重置为 `Inject`，Hook 重置为仅 `namedObjects`（旧版 GUI 容易把 `Isolated`、全开 Hook 等实验性设置存进配置，从而引发微信单开或卡加载）；之后保存会带上 `"version": 2`，你在高级设置里做的显式选择会被保留。
 
 ---
 
