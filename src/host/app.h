@@ -8,7 +8,7 @@
 #include <stddef.h>
 #include "../common/protocol.h"
 
-#define MO_VERSION_STRING L"0.1.1"
+#define MO_VERSION_STRING L"0.1.2"
 
 #define MO_MAX_TARGETS    32
 #define MO_MAX_INSTANCES  64
