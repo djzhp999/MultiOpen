@@ -182,6 +182,11 @@ static BOOL strip_ext_stem(const WCHAR *exePath, WCHAR *out, size_t outChars)
 
 typedef struct _Slot {
     BOOL attempted;
+    BOOL started;
+    BOOL preEvaluated;
+    BOOL aliveResult;
+    DWORD exitCodeResult;
+    DWORD startTick;
     DWORD pid;
     HANDLE process;       /* closed after evaluation, may be NULL for helper-started */
     WCHAR error[MO_ERROR_TEXT_LEN];
@@ -434,9 +439,23 @@ BOOL app_launch(const TargetConfig *t, int count, int stabilizeMs, BOOL bindJob,
             if (run_inject32(job, inject32, t->exePath, workDir, payload32, helperEnv,
                              &pid, errText, 256, log, ctx)) {
                 slot->pid = pid;
+                slot->started = TRUE;
+                slot->startTick = GetTickCount();
+                /*
+                 * 32-bit helper launches are sequential, and loading payload32
+                 * can occasionally take seconds (AV scanning). Evaluate this
+                 * instance right after its own observation window so later
+                 * launches cannot make a healthy instance look like it exited
+                 * before we checked it.
+                 */
+                if (stabilizeMs > 0) {
+                    Sleep((DWORD)stabilizeMs);
+                }
+                slot->aliveResult = evaluate_instance(NULL, pid, &slot->exitCodeResult);
+                slot->preEvaluated = TRUE;
             } else {
                 mo_swprintf(slot->error, MO_ERROR_TEXT_LEN, L"[E1009] 实例 %d: %ls", i + 1,
-                         errText[0] ? errText : L"32 位辅助注入失败");
+                            errText[0] ? errText : L"32 位辅助注入失败");
                 slot->hasError = TRUE;
             }
             HeapFree(GetProcessHeap(), 0, helperEnv);
@@ -495,14 +514,13 @@ BOOL app_launch(const TargetConfig *t, int count, int stabilizeMs, BOOL bindJob,
             ResumeThread(threads[i]);
             CloseHandle(threads[i]);
             threads[i] = NULL;
+            slots[i].started = TRUE;
+            slots[i].startTick = GetTickCount();
         }
     }
 
     if (stabilizeMs < 0) {
         stabilizeMs = MO_DEFAULT_STABILIZE_MS;
-    }
-    if (stabilizeMs > 0) {
-        Sleep((DWORD)stabilizeMs);
     }
 
     for (i = 0; i < count; i++) {
@@ -520,7 +538,19 @@ BOOL app_launch(const TargetConfig *t, int count, int stabilizeMs, BOOL bindJob,
         }
         if (slot->process || slot->pid) {
             DWORD exitCode = 0;
-            BOOL isAlive = evaluate_instance(slot->process, slot->pid, &exitCode);
+            BOOL isAlive;
+            if (slot->preEvaluated) {
+                isAlive = slot->aliveResult;
+                exitCode = slot->exitCodeResult;
+            } else {
+                if (stabilizeMs > 0 && slot->started) {
+                    DWORD elapsed = GetTickCount() - slot->startTick;
+                    if (elapsed < (DWORD)stabilizeMs) {
+                        Sleep((DWORD)stabilizeMs - elapsed);
+                    }
+                }
+                isAlive = evaluate_instance(slot->process, slot->pid, &exitCode);
+            }
             if (isAlive) {
                 if (rep->count < MO_MAX_INSTANCES) {
                     rep->pids[rep->count++] = slot->pid;
