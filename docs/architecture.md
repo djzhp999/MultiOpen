@@ -53,7 +53,8 @@ MultiOpen 完全使用 C 编写，分为三部分：
 | `MultiOpenHooks` | 十六进制 Hook 位掩码（见 `common/protocol.h`） |
 | `MultiOpenStrongSuffixes` | 强模式文件名后缀，分号分隔 |
 | `MultiOpenHideName` | 进程枚举隐藏时匹配的映像名（默认取 payload 所在 exe 名） |
-| `MultiOpenDiag` | `"1"` 时创建诊断共享内存 |
+| `MultiOpenDiag` | `"1"` 时启用诊断 |
+| `MultiOpenDiagMap` | 宿主预创建的映射名 `MultiOpenDiag_<宿主PID>_<序号>`；payload 打开它 |
 | `MultiOpenInjectArgs` | 仅宿主→`Inject32.exe` 使用，传递目标命令行参数 |
 
 环境块由 `env.c:env_build()` 基于当前进程环境构造：过滤同名项、追加覆盖项、按 `_wcsicmp` 排序、双 NUL 结尾。`Isolated`/`Both` 额外覆盖 `APPDATA`、`LOCALAPPDATA`、`USERPROFILE`、`TEMP`、`TMP`。
@@ -138,13 +139,15 @@ x64 宿主不能把 32 位 DLL 注入 32 位进程，故释放并启动 `Inject3
 
 ### 4.3 诊断
 
-`diag.c` 不写任何文件，只在共享内存中记录：
+`--diag` / 诊断模式下由**宿主**为每个实例创建映射并初始化头部，payload 只负责打开并写入：
 
-- 名称：`MultiOpenDiag_<pid>`，大小 `4096 + 512 * 348 = 182272` 字节。
+- 名称：`MultiOpenDiag_<宿主PID>_<实例序号>`；大小 `4096 + 512 * 348 = 182272` 字节。
+- 宿主在 `CreateProcess` 之前 `CreateFileMappingW` + `MapViewOfFile`，保留视图直到启动观察结束并读取记录后释放。
 - 头：`Magic`/`Version`/`WriteIndex`（`InterlockedIncrement` 预留槽位）。
 - 记录：`Timestamp(Low/High)`、`ProcessId`、`ThreadId`、`HookId`、`Status`、`Commit`、`Name[160]`。
 - 写者填完字段后用 `InterlockedExchange` 发布 `Commit = 槽位序号 + 1`；宿主只采纳 `Commit == idx + 1` 的记录，避免读到半条。
 - 读端按 `WriteIndex` 取最后至多 512 条。结构所有字段为 32 位，x86/x64 布局一致。
+- 若 payload 无法打开宿主映射（或未收到映射名时的独立回退），会把失败阶段与 Win32 错误写入 `%LOCALAPPDATA%\MultiOpen\diag_fail_<pid>.txt`，宿主读取后删除并写入日志。
 
 ## 5. 错误处理约定
 

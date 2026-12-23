@@ -62,9 +62,8 @@ void mo_diag_init(void)
 {
     WCHAR name[64];
     HANDLE mapping;
-    PVOID view = NULL;
+    PVOID view;
     MO_DIAG_HEADER *hdr;
-    BOOL hostProvided;
 
     if (!g_mo.diagEnabled) {
         if (g_mo.diagEnvSeen) {
@@ -74,42 +73,40 @@ void mo_diag_init(void)
     }
 
     mo_strcpy(name, g_mo.diagMapName, 64);
-    hostProvided = (name[0] != 0);
-    if (!hostProvided) {
+    if (name[0] != 0) {
+        /* Normal path: the host pre-created the mapping and initialized the
+         * header; we only attach to it. */
+        mapping = OpenFileMappingW(FILE_MAP_ALL_ACCESS, FALSE, name);
+        if (!mapping) {
+            diag_breadcrumb(4, GetLastError());
+            return;
+        }
+        view = MapViewOfFile(mapping, FILE_MAP_ALL_ACCESS, 0, 0, MO_DIAG_MAP_SIZE);
+        if (!view) {
+            diag_breadcrumb(2, GetLastError());
+        }
+        CloseHandle(mapping);
+        if (!view) {
+            return;
+        }
+        g_mo.diagView = view;
+        return;
+    }
+
+    /* Standalone fallback when no host-provided name is present. */
+    {
         WCHAR num[16];
         mo_strcpy(name, MO_DIAG_MAP_PREFIX, 64);
         mo_format_u32(GetCurrentProcessId(), num, 16);
         mo_strcat(name, num, 64);
         mo_strcpy(g_mo.diagMapName, name, 64);
     }
-    diag_breadcrumb(11, 0);
-
-    if (hostProvided) {
-        mapping = OpenFileMappingW(FILE_MAP_ALL_ACCESS, FALSE, name);
-        if (mapping) {
-            view = MapViewOfFile(mapping, FILE_MAP_ALL_ACCESS, 0, 0, MO_DIAG_MAP_SIZE);
-            if (!view) {
-                diag_breadcrumb(2, GetLastError());
-            }
-            CloseHandle(mapping);
-            if (view) {
-                g_mo.diagView = view;
-                diag_breadcrumb(20, 0);
-                return;
-            }
-        } else {
-            diag_breadcrumb(4, GetLastError());
-        }
-    }
-
-    /* Fallback (or no host mapping): create the mapping ourselves. */
     mapping = CreateFileMappingW(INVALID_HANDLE_VALUE, NULL, PAGE_READWRITE, 0,
                                  MO_DIAG_MAP_SIZE, name);
     if (!mapping) {
         diag_breadcrumb(1, GetLastError());
         return;
     }
-    diag_breadcrumb(12, 0);
     view = MapViewOfFile(mapping, FILE_MAP_ALL_ACCESS, 0, 0, MO_DIAG_MAP_SIZE);
     if (!view) {
         diag_breadcrumb(2, GetLastError());
@@ -124,7 +121,6 @@ void mo_diag_init(void)
     hdr->Magic = MO_DIAG_MAGIC;
     hdr->Version = MO_DIAG_VERSION;
     g_mo.diagView = view;
-    diag_breadcrumb(13, 0);
 }
 
 void mo_diag_record(ULONG hookId, const WCHAR *name, LONG status)

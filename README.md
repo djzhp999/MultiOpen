@@ -178,7 +178,7 @@ MultiOpen.exe --cli version
 
 ## 诊断模式
 
-勾选 `诊断模式` 或加 `--diag`：payload 在 `Local\MultiOpenDiag_<pid>` 创建共享内存环形缓冲（512 条记录），每次 Hook 记录 Hook 名、原对象名与 `NTSTATUS`。宿主在启动观察结束后读取最近的记录并写入日志。
+勾选 `诊断模式` 或加 `--diag`：宿主在启动每个实例前创建共享内存映射 `MultiOpenDiag_<宿主PID>_<序号>`，payload 通过环境变量 `MultiOpenDiagMap` 打开并按 512 槽环形缓冲写入（Hook 名、原对象名、`NTSTATUS`）。宿主在启动观察结束后直接读取自己的映射并写入日志。若 payload 附加映射失败，会写入 `%LOCALAPPDATA%\MultiOpen\diag_fail_<pid>.txt`，宿主读取后删除并报告阶段与 Win32 错误。
 
 已覆盖：Hook 调用记录；注入失败、秒退、位数识别、残留实例、UWP 拒绝均有明确错误码（`E1001`–`E1011`，见 [docs/troubleshooting.md](docs/troubleshooting.md)）。
 
