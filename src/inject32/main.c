@@ -252,7 +252,6 @@ int WINAPI WinMain(HINSTANCE instance, HINSTANCE prev, LPSTR cmdLineA, int showC
     out_kv("TID", pi.dwThreadId);
     out_kv("STATUS", INJ_OK);
     out_str("READY\r\n");
-    FlushFileBuffers(g_out);
 
     {
         HANDLE go = OpenEventW(SYNCHRONIZE | EVENT_MODIFY_STATE, FALSE, eventName);
@@ -271,7 +270,6 @@ int WINAPI WinMain(HINSTANCE instance, HINSTANCE prev, LPSTR cmdLineA, int showC
 
     ResumeThread(pi.hThread);
     out_str("RESUMED\r\n");
-    FlushFileBuffers(g_out);
     CloseHandle(pi.hThread);
     CloseHandle(pi.hProcess);
     LocalFree(argv);

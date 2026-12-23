@@ -9,6 +9,40 @@
  */
 #include "payload.h"
 
+/*
+ * When diagnostics are enabled but the shared mapping cannot be created, drop
+ * a tiny binary breadcrumb in %LOCALAPPDATA%\MultiOpen so the host can report
+ * the exact failing stage and Win32 error.
+ */
+static void diag_fail(DWORD stage, DWORD err)
+{
+    WCHAR dir[512];
+    WCHAR path[700];
+    WCHAR num[16];
+    HANDLE file;
+    DWORD payload[2];
+    DWORD written = 0;
+
+    if (GetEnvironmentVariableW(L"LOCALAPPDATA", dir, 512) == 0) {
+        return;
+    }
+    mo_strcpy(path, dir, 700);
+    mo_strcat(path, L"\\MultiOpen\\diag_fail_", 700);
+    mo_format_u32(GetCurrentProcessId(), num, 16);
+    mo_strcat(path, num, 700);
+    mo_strcat(path, L".txt", 700);
+
+    file = CreateFileW(path, GENERIC_WRITE, FILE_SHARE_READ | FILE_SHARE_WRITE, NULL,
+                       CREATE_ALWAYS, FILE_ATTRIBUTE_NORMAL, NULL);
+    if (file == INVALID_HANDLE_VALUE) {
+        return;
+    }
+    payload[0] = stage;
+    payload[1] = err;
+    WriteFile(file, payload, sizeof(payload), &written, NULL);
+    CloseHandle(file);
+}
+
 void mo_diag_init(void)
 {
     WCHAR name[64];
@@ -33,9 +67,13 @@ void mo_diag_init(void)
     mapping = CreateFileMappingW(INVALID_HANDLE_VALUE, NULL, PAGE_READWRITE, 0,
                                  MO_DIAG_MAP_SIZE, name);
     if (!mapping) {
+        diag_fail(1, GetLastError());
         return;
     }
     view = MapViewOfFile(mapping, FILE_MAP_ALL_ACCESS, 0, 0, MO_DIAG_MAP_SIZE);
+    if (!view) {
+        diag_fail(2, GetLastError());
+    }
     CloseHandle(mapping);
     if (!view) {
         return;

@@ -541,22 +541,55 @@ static const WCHAR *hook_id_name(ULONG id)
     return L"未知";
 }
 
+static void diag_report_breadcrumb(DWORD pid, MoLogFn log, void *ctx)
+{
+    WCHAR local[512];
+    WCHAR path[700];
+    HANDLE file;
+    DWORD payload[2];
+    DWORD got = 0;
+
+    if (!mo_get_localappdata_dir(local, 512)) {
+        return;
+    }
+    mo_swprintf(path, 700, L"%ls\\MultiOpen\\diag_fail_%lu.txt", local, pid);
+    file = CreateFileW(path, GENERIC_READ, FILE_SHARE_READ | FILE_SHARE_WRITE, NULL,
+                       OPEN_EXISTING, FILE_ATTRIBUTE_NORMAL, NULL);
+    if (file == INVALID_HANDLE_VALUE) {
+        return;
+    }
+    if (ReadFile(file, payload, sizeof(payload), &got, NULL) && got == sizeof(payload)) {
+        mo_log(log, ctx, L"[诊断] PID %lu: payload 诊断初始化失败 阶段=%lu Win32错误=%lu",
+               pid, payload[0], payload[1]);
+    }
+    CloseHandle(file);
+    DeleteFileW(path);
+}
+
 void app_diag_dump(const DWORD *pids, int count, MoLogFn log, void *ctx)
 {
     for (int p = 0; p < count; p++) {
         WCHAR mapName[64];
-        HANDLE mapping;
+        HANDLE mapping = NULL;
         MO_DIAG_HEADER *hdr;
         LONG total;
         LONG start;
         LONG idx;
-        WCHAR num[16];
+        DWORD openErr = 0;
 
+        diag_report_breadcrumb(pids[p], log, ctx);
         mo_swprintf(mapName, 64, L"%ls%lu", MO_DIAG_MAP_PREFIX, pids[p]);
-        (void)num;
-        mapping = OpenFileMappingW(FILE_MAP_READ, FALSE, mapName);
+        for (int attempt = 0; attempt < 5; attempt++) {
+            mapping = OpenFileMappingW(FILE_MAP_READ, FALSE, mapName);
+            if (mapping) {
+                break;
+            }
+            openErr = GetLastError();
+            Sleep(100);
+        }
         if (!mapping) {
-            mo_log(log, ctx, L"[诊断] PID %lu: 没有诊断映射（诊断可能未启用或实例未加载 payload）", pids[p]);
+            mo_log(log, ctx, L"[诊断] PID %lu: 打不开诊断映射 %ls (错误 %lu)",
+                   pids[p], mapName, openErr);
             continue;
         }
         hdr = (MO_DIAG_HEADER *)MapViewOfFile(mapping, FILE_MAP_READ, 0, 0, MO_DIAG_MAP_SIZE);
