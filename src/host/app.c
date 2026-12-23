@@ -552,24 +552,36 @@ static const WCHAR *hook_id_name(ULONG id)
 
 static void diag_report_breadcrumb(DWORD pid, MoLogFn log, void *ctx)
 {
-    WCHAR local[512];
+    WCHAR base[512];
     WCHAR path[700];
-    HANDLE file;
-    DWORD payload[2];
+    HANDLE file = INVALID_HANDLE_VALUE;
+    struct {
+        DWORD Stage;
+        DWORD WinError;
+        WCHAR MapName[64];
+    } bc;
     DWORD got = 0;
 
-    if (!mo_get_localappdata_dir(local, 512)) {
-        return;
+    if (mo_get_localappdata_dir(base, 512)) {
+        mo_swprintf(path, 700, L"%ls\\MultiOpen\\diag_fail_%lu.txt", base, pid);
+        file = CreateFileW(path, GENERIC_READ, FILE_SHARE_READ | FILE_SHARE_WRITE, NULL,
+                           OPEN_EXISTING, FILE_ATTRIBUTE_NORMAL, NULL);
     }
-    mo_swprintf(path, 700, L"%ls\\MultiOpen\\diag_fail_%lu.txt", local, pid);
-    file = CreateFileW(path, GENERIC_READ, FILE_SHARE_READ | FILE_SHARE_WRITE, NULL,
-                       OPEN_EXISTING, FILE_ATTRIBUTE_NORMAL, NULL);
+    if (file == INVALID_HANDLE_VALUE) {
+        DWORD n = GetEnvironmentVariableW(L"TEMP", base, 512);
+        if (n > 0 && n < 512) {
+            mo_swprintf(path, 700, L"%ls\\MultiOpen\\diag_fail_%lu.txt", base, pid);
+            file = CreateFileW(path, GENERIC_READ, FILE_SHARE_READ | FILE_SHARE_WRITE, NULL,
+                               OPEN_EXISTING, FILE_ATTRIBUTE_NORMAL, NULL);
+        }
+    }
     if (file == INVALID_HANDLE_VALUE) {
         return;
     }
-    if (ReadFile(file, payload, sizeof(payload), &got, NULL) && got == sizeof(payload)) {
-        mo_log(log, ctx, L"[诊断] PID %lu: payload 诊断初始化失败 阶段=%lu Win32错误=%lu",
-               pid, payload[0], payload[1]);
+    memset(&bc, 0, sizeof(bc));
+    if (ReadFile(file, &bc, sizeof(bc), &got, NULL) && got >= 8) {
+        mo_log(log, ctx, L"[诊断] PID %lu: payload 诊断状态 阶段=%lu Win32错误=%lu 名称=%ls",
+               pid, bc.Stage, bc.WinError, bc.MapName[0] ? bc.MapName : L"(未生成)");
     }
     CloseHandle(file);
     DeleteFileW(path);
