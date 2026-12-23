@@ -312,7 +312,7 @@ BOOL run_inject32(HANDLE job, const WCHAR *helperPath, const WCHAR *exePath,
         WaitForSingleObject(pi.hProcess, 15000);
         GetExitCodeProcess(pi.hProcess, &helperStatus);
         mo_log(log, ctx, L"[helper] 等待退出 用时 %lu ms exit=%lu", GetTickCount() - tResume, helperStatus);
-        pipe_drain(rd, out, sizeof(out), &outLen, 3000);
+        pipe_drain(rd, out, sizeof(out), &outLen, 300);
         mo_log(log, ctx, L"[helper] drain 用时 %lu ms", GetTickCount() - tResume);
     }
     if (strstr(out, "RESUMED") == NULL) {

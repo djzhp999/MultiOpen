@@ -229,6 +229,17 @@ int WINAPI WinMain(HINSTANCE instance, HINSTANCE prev, LPSTR cmdLineA, int showC
     swprintf(cmd, 4096, L"\"%ls\"%ls%ls", exe, args[0] ? L" " : L"", args);
     memset(&si, 0, sizeof(si));
     si.cb = sizeof(si);
+    /*
+     * The helper's own stdout is the protocol pipe. Standard handles are
+     * propagated to child processes even with bInheritHandles=FALSE, which
+     * would make the target hold the pipe open until it exits. Explicitly give
+     * the target no standard handles so the host sees EOF as soon as the helper
+     * exits.
+     */
+    si.dwFlags = STARTF_USESTDHANDLES;
+    si.hStdInput = NULL;
+    si.hStdOutput = NULL;
+    si.hStdError = NULL;
     memset(&pi, 0, sizeof(pi));
     if (!CreateProcessW(NULL, cmd, NULL, NULL, FALSE,
                         CREATE_SUSPENDED | CREATE_UNICODE_ENVIRONMENT, NULL, dir, &si, &pi)) {

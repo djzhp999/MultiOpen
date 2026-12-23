@@ -12,7 +12,13 @@ static int env_entry_cmp(const void *a, const void *b)
 {
     const WCHAR *sa = *(const WCHAR *const *)a;
     const WCHAR *sb = *(const WCHAR *const *)b;
-    return _wcsicmp(sa, sb);
+    /*
+     * Windows requires the environment block to be sorted in case-insensitive
+     * ordinal (uppercase) order. _wcsicmp uses lowercase ordering, which sorts
+     * characters such as '_' differently and makes GetEnvironmentVariableW's
+     * internal search miss variables. CompareStringOrdinal matches Windows.
+     */
+    return CompareStringOrdinal(sa, -1, sb, -1, TRUE) - CSTR_EQUAL;
 }
 
 static BOOL env_name_matches(const WCHAR *entry, const WCHAR *name)
