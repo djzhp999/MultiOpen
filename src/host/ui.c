@@ -497,6 +497,16 @@ static LRESULT CALLBACK wnd_proc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lPar
             WCHAR line[128];
             mo_swprintf(line, 128, L"完成：成功 %d / 共 %d 个实例", rep->succeeded, rep->requested);
             SetDlgItemTextW(hwnd, IDC_STATUS, line);
+            if (rep->succeeded == 0) {
+                WCHAR msg[512];
+                mo_swprintf(msg, 512, L"启动失败（成功 0 / 共 %d 个实例）。\n%s\n\n详情见日志。",
+                            rep->requested, rep->errorCount > 0 ? rep->errors[0] : L"");
+                MessageBoxW(hwnd, msg, L"程序多开", MB_ICONWARNING | MB_OK);
+            } else if (rep->mode != MODE_INJECT && rep->failed > 0) {
+                MessageBoxW(hwnd,
+                            L"当前使用的高级模式不注入 Hook，只改数据目录或并发启动，无法解除命名对象/窗口等单实例限制。\n\n请到「高级设置」把模式改为 Inject（推荐），并保持「命名对象改名」勾选。",
+                            L"程序多开", MB_ICONINFORMATION | MB_OK);
+            }
             HeapFree(GetProcessHeap(), 0, rep);
         } else {
             SetDlgItemTextW(hwnd, IDC_STATUS, L"启动失败");

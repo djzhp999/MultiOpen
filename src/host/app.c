@@ -221,6 +221,7 @@ BOOL app_launch(const TargetConfig *t, int count, int stabilizeMs, BOOL bindJob,
     int i;
 
     memset(rep, 0, sizeof(*rep));
+    rep->mode = t ? t->mode : MODE_RACE;
     memset(slots, 0, sizeof(slots));
     memset(diagSlots, 0, sizeof(diagSlots));
     memset(threads, 0, sizeof(threads));
@@ -621,7 +622,8 @@ static const WCHAR *hook_id_name(ULONG id)
         L"NtCreateKey", L"NtOpenKey", L"NtOpenKeyEx",
         L"NtOpenProcess", L"NtQuerySystemInformation",
         L"FindWindowW", L"FindWindowA", L"FindWindowExW", L"FindWindowExA",
-        L"CreateWindowExW", L"CreateWindowExA", L"RegisterClassExW", L"RegisterClassExA"
+        L"CreateWindowExW", L"CreateWindowExA", L"RegisterClassExW", L"RegisterClassExA",
+        L"CreateProcessW", L"CreateProcessA"
     };
     if (id < sizeof(names) / sizeof(names[0])) {
         return names[id];
@@ -706,7 +708,7 @@ static void diag_dump_records(PVOID view, DWORD pid, MoLogFn log, void *ctx)
         FileTimeToSystemTime(&local, &st);
         mo_swprintf(ts, 32, L"%02u:%02u:%02u.%03u", st.wHour, st.wMinute, st.wSecond, st.wMilliseconds);
         mo_log(log, ctx, L"[诊断] PID %lu T%ls %ls 状态=0x%08lX 名称=%ls",
-               pid, ts, hook_id_name(rec->HookId), (ULONG)rec->Status,
+               rec->ProcessId, ts, hook_id_name(rec->HookId), (ULONG)rec->Status,
                rec->Name[0] ? rec->Name : L"(空)");
     }
 }

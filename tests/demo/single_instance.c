@@ -66,6 +66,7 @@ int wmain(int argc, wchar_t **argv)
     int useWindow = 0;
     int regCheck = 0;
     int spawnChild = 0;
+    int pipeCheck = 0;
     DWORD runMs = 4000;
     HANDLE mutex = NULL;
     HANDLE lockFile = NULL;
@@ -84,6 +85,8 @@ int wmain(int argc, wchar_t **argv)
             regCheck = 1;
         } else if (wcscmp(argv[i], L"--spawn-child") == 0) {
             spawnChild = 1;
+        } else if (wcscmp(argv[i], L"--pipecheck") == 0) {
+            pipeCheck = 1;
         } else if (wcscmp(argv[i], L"--run") == 0 && i + 1 < argc) {
             runMs = (DWORD)wcstoul(argv[++i], NULL, 10);
         } else if (wcscmp(argv[i], L"--logfile") == 0 && i + 1 < argc) {
@@ -155,6 +158,26 @@ int wmain(int argc, wchar_t **argv)
     }
 
     dlog("STARTED pid=%lu\n", GetCurrentProcessId());
+
+    if (pipeCheck) {
+        const WCHAR *pipeName = L"\\\\.\\pipe\\MultiOpenSmokePipe";
+        HANDLE server = CreateNamedPipeW(pipeName, PIPE_ACCESS_DUPLEX,
+                                         PIPE_TYPE_BYTE | PIPE_WAIT | PIPE_READMODE_BYTE,
+                                         1, 256, 256, 0, NULL);
+        if (server != INVALID_HANDLE_VALUE) {
+            HANDLE client = CreateFileW(pipeName, GENERIC_READ | GENERIC_WRITE, 0, NULL,
+                                        OPEN_EXISTING, 0, NULL);
+            if (client != INVALID_HANDLE_VALUE) {
+                dlog("PIPECHECK ok\n");
+                CloseHandle(client);
+            } else {
+                dlog("PIPECHECK fail err=%lu\n", GetLastError());
+            }
+            CloseHandle(server);
+        } else {
+            dlog("PIPECHECK serverfail err=%lu\n", GetLastError());
+        }
+    }
 
     if (spawnChild && mutexName) {
         WCHAR self_path[1024];

@@ -21,12 +21,16 @@
 - `NtCreateNamedPipeFile` 只覆盖管道**服务端创建**；客户端用 `NtCreateFile` 打开 `\Device\NamedPipe\...` 未改名，属已知限制。
 - 只有实际改名的调用才写诊断记录（原始名称 + `NTSTATUS`）。
 
-## 2. 文件（开关 `fileStrongMode`，默认关；强模式）
+## 2. 文件与命名管道客户端（`NtCreateFile`/`NtOpenFile`）
+
+两个开关都会用到这两个 Hook：
 
 | Hook 函数 | HookId | 行为 |
 |---|---|---|
-| `NtCreateFile` | 12 | 路径以配置后缀结尾时：`ShareAccess |= FILE_SHARE_READ|WRITE|DELETE`；清除 `FILE_OPEN_REQUIRING_OPLOCK` |
+| `NtCreateFile` | 12 | ① `namedObjects` 开启且路径为命名管道（`\??\pipe\...`、`\Device\NamedPipe\...`、`\\.\pipe\...`）→ 像其他命名对象一样追加 `_G<组号>`；② `fileStrongMode` 开启且路径以配置后缀结尾 → `ShareAccess \|= FILE_SHARE_READ\|WRITE\|DELETE`，清除 `FILE_OPEN_REQUIRING_OPLOCK` |
 | `NtOpenFile` | 13 | 同上 |
+
+> 命名管道必须两侧一致：`NtCreateNamedPipeFile`（服务端）在 `namedObjects` 下改名后，客户端 `CreateFileW` 走的 `NtCreateFile` 同样改名；否则 Chromium/Mojo 这类"先 CreateNamedPipe 再 CreateFile 连接"的 IPC 会直接失败，主窗口卡在加载转圈。
 
 - 后缀列表由 `MultiOpenStrongSuffixes` 控制，宿主默认 `.lock;.pid;.mutex`，大小写不敏感。
 - 不创建/不重定向文件；只放宽共享，让第二个实例能打开已有锁文件。

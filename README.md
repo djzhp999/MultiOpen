@@ -215,7 +215,7 @@ build\out\MultiOpen.exe --cli launch --exe build\test-out\SingleInstanceDemo64.e
 - **窗口 Hook 的副作用**：顶层窗口标题会带 `_G<组号>` 后缀；挂接 `RegisterClassEx` 后 `GetClassName` 返回带后缀的类名。应用若对标题/类名做硬编码比较，可能行为异常。
 - **注册表**：不重定向 HKLM；仅追加后缀，不复制已有键值。
 - **文件强模式**：只放宽共享访问，不处理 `LockFileEx` 字节范围锁。
-- **命名管道**：仅覆盖 `NtCreateNamedPipeFile`（服务端创建）；客户端通过 `NtCreateFile` 打开 `\Device\NamedPipe\...` 的情况未覆盖。
+- **命名管道**：`namedObjects` 开启时，服务端 `NtCreateNamedPipeFile` 与客户端 `NtCreateFile`/`NtOpenFile` 的 `\??\pipe\...` / `\Device\NamedPipe\...` 路径会按同一 `_G<组号>` 一致改名（Chromium/Mojo 这类在同一进程内先建管道再连接的 IPC 依赖两侧一致）。
 - **不注入、不驱动**：不做内核驱动、反射加载、反作弊对抗、持久化驻留、服务端限制绕过。
 - **UWP / Microsoft Store 应用**：检测到 `\WindowsApps\` 路径时直接拒绝（`E1007`）。
 - **Windows 7 不受支持**（设计要求 Windows 10 1809+ / Windows 11）。

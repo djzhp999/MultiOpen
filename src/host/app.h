@@ -8,7 +8,7 @@
 #include <stddef.h>
 #include "../common/protocol.h"
 
-#define MO_VERSION_STRING L"0.1.5"
+#define MO_VERSION_STRING L"0.1.6"
 
 #define MO_MAX_TARGETS    32
 #define MO_MAX_INSTANCES  64
@@ -67,6 +67,7 @@ typedef struct _AppConfig {
 } AppConfig;
 
 typedef struct _LaunchReport {
+    LaunchMode mode;
     int requested;
     int succeeded;
     int failed;

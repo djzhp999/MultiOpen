@@ -35,7 +35,9 @@ BOOL WINAPI DllMain(HINSTANCE instance, DWORD reason, LPVOID reserved)
                 if (g_mo.hooks & MO_HOOK_NAMED_OBJECTS) {
                     mo_install_named_hooks();
                 }
-                if (g_mo.hooks & MO_HOOK_FILE_STRONG) {
+                if (g_mo.hooks & (MO_HOOK_NAMED_OBJECTS | MO_HOOK_FILE_STRONG)) {
+                    /* Also handles the client side of named pipes when
+                     * namedObjects is enabled. */
                     mo_install_file_hooks();
                 }
                 if (g_mo.hooks & MO_HOOK_REGISTRY) {

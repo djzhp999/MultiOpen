@@ -191,6 +191,15 @@ try {
     Check 'propagation: child exit code 3' ((Count-In-Output $log7d 'CHILD_EXIT=3') -eq 2) ("got " + (Count-In-Output $log7d 'CHILD_EXIT=3'))
     Kill-Demo
 
+    # ---- 7e. Named pipe server + client are renamed consistently ----
+    Kill-Demo
+    $log7e = Join-Path $logDir 'pipe.log'
+    $r = Invoke-Host @('--cli','launch','--exe',$demo64,'--mode','inject','--count','2',
+                       '--hooks','namedObjects','--stabilize','800',
+                       '--args',"--mutex MultiOpenSmokePipe --pipecheck --run 1500 --logfile `"$log7e`"")
+    Check 'pipe: 2 PIPECHECK ok' ((Count-In-Output $log7e 'PIPECHECK ok') -eq 2) ("got " + (Count-In-Output $log7e 'PIPECHECK ok'))
+    Kill-Demo
+
     # ---- 8. Diagnostic dump should print hook records ----
     Kill-Demo
     $log8 = Join-Path $logDir 'diag.log'
