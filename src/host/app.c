@@ -456,6 +456,19 @@ BOOL app_launch(const TargetConfig *t, int count, int stabilizeMs, BOOL bindJob,
             }
         }
 
+        if (t->diag) {
+            WCHAR probeName[64];
+            HANDLE probeMap;
+            DWORD probeErr;
+            mo_swprintf(probeName, 64, L"%ls%lu", MO_DIAG_MAP_PREFIX, pi.dwProcessId);
+            probeMap = OpenFileMappingW(FILE_MAP_READ, FALSE, probeName);
+            probeErr = probeMap ? 0 : GetLastError();
+            mo_log(log, ctx, L"[调试] 注入后立即探测映射 %ls -> %ls (err=%lu)",
+                   probeName, probeMap ? L"成功" : L"失败", probeErr);
+            if (probeMap) {
+                CloseHandle(probeMap);
+            }
+        }
         assign_job(job, pi.hProcess, pi.dwProcessId, log, ctx);
         threads[i] = pi.hThread;
         slot->process = pi.hProcess;

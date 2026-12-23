@@ -103,6 +103,15 @@ void mo_diag_init(void)
     hdr->Version = MO_DIAG_VERSION;
     g_mo.diagView = view;
     diag_breadcrumb(13, 0);
+    {
+        HANDLE probe = OpenFileMappingW(FILE_MAP_READ, FALSE, name);
+        if (probe) {
+            CloseHandle(probe);
+            diag_breadcrumb(14, 0);
+        } else {
+            diag_breadcrumb(3, GetLastError());
+        }
+    }
 }
 
 void mo_diag_record(ULONG hookId, const WCHAR *name, LONG status)

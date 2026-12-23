@@ -88,7 +88,7 @@ static BOOL pe_is_x86(const WCHAR *path, BOOL *isX86)
     return TRUE;
 }
 
-static int inject(HANDLE process, DWORD pid, const WCHAR *dllPath, DWORD *winErr)
+static int inject(HANDLE process, const WCHAR *dllPath, DWORD *winErr)
 {
     SIZE_T bytes = (wcslen(dllPath) + 1) * sizeof(WCHAR);
     LPVOID remote;
@@ -218,7 +218,7 @@ int WINAPI WinMain(HINSTANCE instance, HINSTANCE prev, LPSTR cmdLineA, int showC
         return 1;
     }
 
-    inj = inject(pi.hProcess, pi.dwProcessId, dll, &winErr);
+    inj = inject(pi.hProcess, dll, &winErr);
     if (inj != INJ_OK) {
         TerminateProcess(pi.hProcess, 1);
         out_kv("WINERR", winErr);
