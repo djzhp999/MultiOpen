@@ -7,6 +7,9 @@
 
 MoAppState g_app;
 
+static void diag_report_breadcrumb(DWORD pid, MoLogFn log, void *ctx);
+static void diag_dump_records(PVOID view, DWORD pid, MoLogFn log, void *ctx);
+
 DWORD hooks_to_mask(const HookSettings *h)
 {
     DWORD mask = 0;
@@ -185,6 +188,12 @@ typedef struct _Slot {
     BOOL hasError;
 } Slot;
 
+typedef struct _DiagSlot {
+    HANDLE mapping;
+    PVOID view;
+    WCHAR name[64];
+} DiagSlot;
+
 BOOL app_launch(const TargetConfig *t, int count, int stabilizeMs, BOOL bindJob,
                 LaunchReport *rep, MoLogFn log, void *ctx)
 {
@@ -201,12 +210,14 @@ BOOL app_launch(const TargetConfig *t, int count, int stabilizeMs, BOOL bindJob,
     DWORD baseGroup;
     HANDLE job;
     Slot slots[MO_MAX_INSTANCES];
+    DiagSlot diagSlots[MO_MAX_INSTANCES];
     HANDLE threads[MO_MAX_INSTANCES];
     int alive = 0;
     int i;
 
     memset(rep, 0, sizeof(*rep));
     memset(slots, 0, sizeof(slots));
+    memset(diagSlots, 0, sizeof(diagSlots));
     memset(threads, 0, sizeof(threads));
 
     if (count <= 0) {
@@ -328,8 +339,34 @@ BOOL app_launch(const TargetConfig *t, int count, int stabilizeMs, BOOL bindJob,
             oc++;
         }
         if (t->diag) {
+            HANDLE dm;
             ov[oc].name = MO_ENV_DIAG;
             ov[oc].value = L"1";
+            oc++;
+            mo_swprintf(diagSlots[i].name, 64, L"%ls%lu_%d", MO_DIAG_MAP_PREFIX,
+                        GetCurrentProcessId(), i);
+            dm = CreateFileMappingW(INVALID_HANDLE_VALUE, NULL, PAGE_READWRITE, 0,
+                                    MO_DIAG_MAP_SIZE, diagSlots[i].name);
+            if (dm) {
+                diagSlots[i].mapping = dm;
+                diagSlots[i].view = MapViewOfFile(dm, FILE_MAP_ALL_ACCESS, 0, 0, MO_DIAG_MAP_SIZE);
+                if (diagSlots[i].view) {
+                    MO_DIAG_HEADER *dh = (MO_DIAG_HEADER *)diagSlots[i].view;
+                    memset(diagSlots[i].view, 0, MO_DIAG_MAP_SIZE);
+                    dh->Magic = MO_DIAG_MAGIC;
+                    dh->Version = MO_DIAG_VERSION;
+                } else {
+                    mo_log(log, ctx, L"[诊断] 宿主映射视图失败: %ls (错误 %lu)",
+                           diagSlots[i].name, GetLastError());
+                    CloseHandle(diagSlots[i].mapping);
+                    diagSlots[i].mapping = NULL;
+                }
+            } else {
+                mo_log(log, ctx, L"[诊断] 宿主创建映射失败: %ls (错误 %lu)",
+                       diagSlots[i].name, GetLastError());
+            }
+            ov[oc].name = MO_ENV_DIAG_MAP;
+            ov[oc].value = diagSlots[i].name;
             oc++;
         }
         if (t->hooks.hideFromEnum) {
@@ -407,15 +444,6 @@ BOOL app_launch(const TargetConfig *t, int count, int stabilizeMs, BOOL bindJob,
         }
 
         env = env_build(ov, oc);
-        if (env && t->diag) {
-            const WCHAR *e = env;
-            while (*e) {
-                if (_wcsnicmp(e, L"MultiOpenDiag=", 14) == 0) {
-                    mo_log(log, ctx, L"[调试] 环境块包含 %ls", e);
-                }
-                e += wcslen(e) + 1;
-            }
-        }
         if (!env) {
             mo_swprintf(slot->error, MO_ERROR_TEXT_LEN, L"[E1011] 实例 %d: 构造环境块失败", i + 1);
             slot->hasError = TRUE;
@@ -456,19 +484,6 @@ BOOL app_launch(const TargetConfig *t, int count, int stabilizeMs, BOOL bindJob,
             }
         }
 
-        if (t->diag) {
-            WCHAR probeName[64];
-            HANDLE probeMap;
-            DWORD probeErr;
-            mo_swprintf(probeName, 64, L"%ls%lu", MO_DIAG_MAP_PREFIX, pi.dwProcessId);
-            probeMap = OpenFileMappingW(FILE_MAP_READ, FALSE, probeName);
-            probeErr = probeMap ? 0 : GetLastError();
-            mo_log(log, ctx, L"[调试] 注入后立即探测映射 %ls -> %ls (err=%lu)",
-                   probeName, probeMap ? L"成功" : L"失败", probeErr);
-            if (probeMap) {
-                CloseHandle(probeMap);
-            }
-        }
         assign_job(job, pi.hProcess, pi.dwProcessId, log, ctx);
         threads[i] = pi.hThread;
         slot->process = pi.hProcess;
@@ -531,8 +546,21 @@ BOOL app_launch(const TargetConfig *t, int count, int stabilizeMs, BOOL bindJob,
     rep->failed = count - alive;
     mo_log(log, ctx, L"[汇总] 请求 %d，成功 %d，失败 %d", count, alive, count - alive);
 
-    if (t->diag && rep->count > 0) {
-        app_diag_dump(rep->pids, rep->count, log, ctx);
+    if (t->diag) {
+        for (i = 0; i < count; i++) {
+            if (diagSlots[i].view && slots[i].pid && slots[i].attempted && !slots[i].hasError) {
+                diag_report_breadcrumb(slots[i].pid, log, ctx);
+                diag_dump_records(diagSlots[i].view, slots[i].pid, log, ctx);
+            }
+        }
+    }
+    for (i = 0; i < count; i++) {
+        if (diagSlots[i].view) {
+            UnmapViewOfFile(diagSlots[i].view);
+        }
+        if (diagSlots[i].mapping) {
+            CloseHandle(diagSlots[i].mapping);
+        }
     }
 
     g_app.launching = FALSE;
@@ -600,69 +628,44 @@ static void diag_report_breadcrumb(DWORD pid, MoLogFn log, void *ctx)
     DeleteFileW(path);
 }
 
-void app_diag_dump(const DWORD *pids, int count, MoLogFn log, void *ctx)
+static void diag_dump_records(PVOID view, DWORD pid, MoLogFn log, void *ctx)
 {
-    for (int p = 0; p < count; p++) {
-        WCHAR mapName[64];
-        HANDLE mapping = NULL;
-        MO_DIAG_HEADER *hdr;
-        LONG total;
-        LONG start;
-        LONG idx;
-        DWORD openErr = 0;
+    MO_DIAG_HEADER *hdr = (MO_DIAG_HEADER *)view;
+    LONG total;
+    LONG start;
+    LONG idx;
 
-        diag_report_breadcrumb(pids[p], log, ctx);
-        mo_swprintf(mapName, 64, L"%ls%lu", MO_DIAG_MAP_PREFIX, pids[p]);
-        for (int attempt = 0; attempt < 5; attempt++) {
-            mapping = OpenFileMappingW(FILE_MAP_READ, FALSE, mapName);
-            if (mapping) {
-                break;
-            }
-            openErr = GetLastError();
-            Sleep(100);
-        }
-        if (!mapping) {
-            mo_log(log, ctx, L"[诊断] PID %lu: 打不开诊断映射 %ls (错误 %lu)",
-                   pids[p], mapName, openErr);
+    if (!hdr) {
+        return;
+    }
+    if (hdr->Magic != MO_DIAG_MAGIC || hdr->Version != MO_DIAG_VERSION) {
+        mo_log(log, ctx, L"[诊断] PID %lu: 映射头无效 (magic=0x%lX version=%lu)",
+               pid, hdr->Magic, hdr->Version);
+        return;
+    }
+    total = hdr->WriteIndex;
+    if (total < 0) {
+        total = 0;
+    }
+    start = total > MO_DIAG_SLOTS ? total - MO_DIAG_SLOTS : 0;
+    mo_log(log, ctx, L"[诊断] PID %lu: 共 %ld 条记录（显示最后 %d 条）", pid, total,
+           (int)(total - start));
+    for (idx = start; idx < total; idx++) {
+        MO_DIAG_RECORD *rec = (MO_DIAG_RECORD *)((BYTE *)view + MO_DIAG_HEADER_SIZE) +
+                              (idx % MO_DIAG_SLOTS);
+        FILETIME ft, local;
+        SYSTEMTIME st;
+        WCHAR ts[32] = L"";
+        if ((LONG)rec->Commit != idx + 1) {
             continue;
         }
-        hdr = (MO_DIAG_HEADER *)MapViewOfFile(mapping, FILE_MAP_READ, 0, 0, MO_DIAG_MAP_SIZE);
-        CloseHandle(mapping);
-        if (!hdr) {
-            mo_log(log, ctx, L"[诊断] PID %lu: MapViewOfFile 失败", pids[p]);
-            continue;
-        }
-        if (hdr->Magic != MO_DIAG_MAGIC || hdr->Version != MO_DIAG_VERSION) {
-            mo_log(log, ctx, L"[诊断] PID %lu: 映射头无效 (magic=0x%lX version=%lu)",
-                   pids[p], hdr->Magic, hdr->Version);
-            UnmapViewOfFile(hdr);
-            continue;
-        }
-        total = hdr->WriteIndex;
-        if (total < 0) {
-            total = 0;
-        }
-        start = total > MO_DIAG_SLOTS ? total - MO_DIAG_SLOTS : 0;
-        mo_log(log, ctx, L"[诊断] PID %lu: 共 %ld 条记录（显示最后 %d 条）", pids[p], total,
-               (int)(total - start));
-        for (idx = start; idx < total; idx++) {
-            MO_DIAG_RECORD *rec = (MO_DIAG_RECORD *)((BYTE *)hdr + MO_DIAG_HEADER_SIZE) +
-                                  (idx % MO_DIAG_SLOTS);
-            FILETIME ft, local;
-            SYSTEMTIME st;
-            WCHAR ts[32] = L"";
-            if ((LONG)rec->Commit != idx + 1) {
-                continue;
-            }
-            ft.dwLowDateTime = rec->TimestampLow;
-            ft.dwHighDateTime = rec->TimestampHigh;
-            FileTimeToLocalFileTime(&ft, &local);
-            FileTimeToSystemTime(&local, &st);
-            mo_swprintf(ts, 32, L"%02u:%02u:%02u.%03u", st.wHour, st.wMinute, st.wSecond, st.wMilliseconds);
-            mo_log(log, ctx, L"[诊断] PID %lu T%ls %ls 状态=0x%08lX 名称=%ls",
-                   pids[p], ts, hook_id_name(rec->HookId), (ULONG)rec->Status,
-                   rec->Name[0] ? rec->Name : L"(空)");
-        }
-        UnmapViewOfFile(hdr);
+        ft.dwLowDateTime = rec->TimestampLow;
+        ft.dwHighDateTime = rec->TimestampHigh;
+        FileTimeToLocalFileTime(&ft, &local);
+        FileTimeToSystemTime(&local, &st);
+        mo_swprintf(ts, 32, L"%02u:%02u:%02u.%03u", st.wHour, st.wMinute, st.wSecond, st.wMilliseconds);
+        mo_log(log, ctx, L"[诊断] PID %lu T%ls %ls 状态=0x%08lX 名称=%ls",
+               pid, ts, hook_id_name(rec->HookId), (ULONG)rec->Status,
+               rec->Name[0] ? rec->Name : L"(空)");
     }
 }

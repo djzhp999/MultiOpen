@@ -278,8 +278,6 @@ BOOL run_inject32(HANDLE job, const WCHAR *helperPath, const WCHAR *exePath,
     wr = NULL;
 
     {
-        DWORD tStart = GetTickCount();
-        DWORD tResume;
         out[0] = 0;
         if (!pipe_wait_marker(rd, out, sizeof(out), &outLen, "READY", 20000)) {
             pipe_drain(rd, out, sizeof(out), &outLen, 500);
@@ -290,7 +288,6 @@ BOOL run_inject32(HANDLE job, const WCHAR *helperPath, const WCHAR *exePath,
             }
             goto cleanup;
         }
-        mo_log(log, ctx, L"[helper] READY 用时 %lu ms", GetTickCount() - tStart);
         if (!parse_kv(out, "PID=", &pid) || pid == 0) {
             mo_swprintf(errText, errChars, L"E1009 辅助进程未返回 PID");
             goto cleanup;
@@ -307,13 +304,10 @@ BOOL run_inject32(HANDLE job, const WCHAR *helperPath, const WCHAR *exePath,
             }
         }
 
-        tResume = GetTickCount();
         SetEvent(goEvent);
         WaitForSingleObject(pi.hProcess, 15000);
         GetExitCodeProcess(pi.hProcess, &helperStatus);
-        mo_log(log, ctx, L"[helper] 等待退出 用时 %lu ms exit=%lu", GetTickCount() - tResume, helperStatus);
         pipe_drain(rd, out, sizeof(out), &outLen, 300);
-        mo_log(log, ctx, L"[helper] drain 用时 %lu ms", GetTickCount() - tResume);
     }
     if (strstr(out, "RESUMED") == NULL) {
         mo_swprintf(errText, errChars, L"E1009 32 位辅助进程未恢复目标线程 (helper exit=%lu)", helperStatus);

@@ -219,6 +219,11 @@ void mo_load_config(void)
             g_mo.diagEnabled = TRUE;
         }
     }
+
+    n = GetEnvironmentVariableW(MO_ENV_DIAG_MAP, g_mo.diagMapName, 64);
+    if (n == 0 || n >= 64) {
+        g_mo.diagMapName[0] = 0;
+    }
 }
 
 void mo_build_suffix(void)

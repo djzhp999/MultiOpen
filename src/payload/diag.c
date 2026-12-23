@@ -1,25 +1,29 @@
 /*
  * Shared-memory diagnostics ring.
  *
- * The host creates no mapping; the payload creates "MultiOpenDiag_<pid>"
- * on demand when MultiOpenDiag=1. Records are written lock-free: a slot is
- * reserved with InterlockedIncrement on the header's write index, filled, and
- * committed by publishing the matching sequence number in Record->Commit.
- * Readers may therefore see incomplete slots and must check Commit.
+ * Normally the host creates the mapping ("MultiOpenDiag_<hostpid>_<index>"),
+ * initializes its header and passes the name in MultiOpenDiagMap. The payload
+ * opens that mapping and writes records into it. If the host-provided mapping
+ * cannot be opened, the payload falls back to creating a mapping itself named
+ * "MultiOpenDiag_<pid>".
+ *
+ * Records are written lock-free: a slot is reserved with InterlockedIncrement
+ * on the header's write index, filled, and committed by publishing the matching
+ * sequence number in Record->Commit. Readers must check Commit.
  */
 #include "payload.h"
 
-/*
- * When diagnostics are enabled but the shared mapping cannot be created, drop
- * a tiny binary breadcrumb in %LOCALAPPDATA%\MultiOpen so the host can report
- * the exact failing stage and Win32 error.
- */
 typedef struct _MO_DIAG_BREADCRUMB {
     DWORD Stage;
     DWORD WinError;
     WCHAR MapName[64];
 } MO_DIAG_BREADCRUMB;
 
+/*
+ * Tiny binary breadcrumb under %LOCALAPPDATA%\MultiOpen (or %TEMP%) used only
+ * while diagnostics are enabled: records the last init stage so the host can
+ * explain a missing mapping.
+ */
 static void diag_breadcrumb(DWORD stage, DWORD err)
 {
     WCHAR dir[512];
@@ -58,9 +62,9 @@ void mo_diag_init(void)
 {
     WCHAR name[64];
     HANDLE mapping;
-    PVOID view;
+    PVOID view = NULL;
     MO_DIAG_HEADER *hdr;
-    DWORD pid;
+    BOOL hostProvided;
 
     if (!g_mo.diagEnabled) {
         if (g_mo.diagEnvSeen) {
@@ -69,18 +73,36 @@ void mo_diag_init(void)
         return;
     }
 
-    diag_breadcrumb(10, 0);
-
-    pid = GetCurrentProcessId();
-    mo_strcpy(name, MO_DIAG_MAP_PREFIX, 64);
-    {
+    mo_strcpy(name, g_mo.diagMapName, 64);
+    hostProvided = (name[0] != 0);
+    if (!hostProvided) {
         WCHAR num[16];
-        mo_format_u32(pid, num, 16);
+        mo_strcpy(name, MO_DIAG_MAP_PREFIX, 64);
+        mo_format_u32(GetCurrentProcessId(), num, 16);
         mo_strcat(name, num, 64);
+        mo_strcpy(g_mo.diagMapName, name, 64);
     }
-    mo_strcpy(g_mo.diagMapName, name, 64);
     diag_breadcrumb(11, 0);
 
+    if (hostProvided) {
+        mapping = OpenFileMappingW(FILE_MAP_ALL_ACCESS, FALSE, name);
+        if (mapping) {
+            view = MapViewOfFile(mapping, FILE_MAP_ALL_ACCESS, 0, 0, MO_DIAG_MAP_SIZE);
+            if (!view) {
+                diag_breadcrumb(2, GetLastError());
+            }
+            CloseHandle(mapping);
+            if (view) {
+                g_mo.diagView = view;
+                diag_breadcrumb(20, 0);
+                return;
+            }
+        } else {
+            diag_breadcrumb(4, GetLastError());
+        }
+    }
+
+    /* Fallback (or no host mapping): create the mapping ourselves. */
     mapping = CreateFileMappingW(INVALID_HANDLE_VALUE, NULL, PAGE_READWRITE, 0,
                                  MO_DIAG_MAP_SIZE, name);
     if (!mapping) {
@@ -103,15 +125,6 @@ void mo_diag_init(void)
     hdr->Version = MO_DIAG_VERSION;
     g_mo.diagView = view;
     diag_breadcrumb(13, 0);
-    {
-        HANDLE probe = OpenFileMappingW(FILE_MAP_READ, FALSE, name);
-        if (probe) {
-            CloseHandle(probe);
-            diag_breadcrumb(14, 0);
-        } else {
-            diag_breadcrumb(3, GetLastError());
-        }
-    }
 }
 
 void mo_diag_record(ULONG hookId, const WCHAR *name, LONG status)

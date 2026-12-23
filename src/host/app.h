@@ -150,7 +150,6 @@ void   app_stop_all(MoLogFn log, void *ctx);
 BOOL   app_isolation_root(const TargetConfig *t, WCHAR *out, size_t outChars);
 BOOL   app_instance_dir(const TargetConfig *t, int index, WCHAR *out, size_t outChars);
 void   app_reset_isolated(const TargetConfig *t, MoLogFn log, void *ctx);
-void   app_diag_dump(const DWORD *pids, int count, MoLogFn log, void *ctx);
 
 /* ---- cli.c ---- */
 int    cli_main(int argc, WCHAR **argv);

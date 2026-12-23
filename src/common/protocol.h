@@ -16,6 +16,7 @@
 #define MO_ENV_STRONG_SUFFIXES L"MultiOpenStrongSuffixes"
 #define MO_ENV_HIDE_NAME       L"MultiOpenHideName"
 #define MO_ENV_DIAG            L"MultiOpenDiag"
+#define MO_ENV_DIAG_MAP        L"MultiOpenDiagMap"
 
 /* Shared memory object name used for diagnostics: "Local\\MultiOpenDiag_<pid>". */
 #define MO_DIAG_MAP_PREFIX     L"MultiOpenDiag_"
