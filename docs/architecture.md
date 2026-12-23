@@ -140,7 +140,7 @@ x64 宿主不能把 32 位 DLL 注入 32 位进程，故释放并启动 `Inject3
 
 `diag.c` 不写任何文件，只在共享内存中记录：
 
-- 名称：`Local\MultiOpenDiag_<pid>`，大小 `4096 + 512 * 348 = 182272` 字节。
+- 名称：`MultiOpenDiag_<pid>`，大小 `4096 + 512 * 348 = 182272` 字节。
 - 头：`Magic`/`Version`/`WriteIndex`（`InterlockedIncrement` 预留槽位）。
 - 记录：`Timestamp(Low/High)`、`ProcessId`、`ThreadId`、`HookId`、`Status`、`Commit`、`Name[160]`。
 - 写者填完字段后用 `InterlockedExchange` 发布 `Commit = 槽位序号 + 1`；宿主只采纳 `Commit == idx + 1` 的记录，避免读到半条。

@@ -23,7 +23,6 @@
 #endif
 #define _CRT_SECURE_NO_WARNINGS
 #include <windows.h>
-#include <tlhelp32.h>
 #include <shellapi.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -89,36 +88,6 @@ static BOOL pe_is_x86(const WCHAR *path, BOOL *isX86)
     return TRUE;
 }
 
-static BOOL module_loaded(DWORD pid, const WCHAR *dllPath)
-{
-    const WCHAR *base = dllPath;
-    const WCHAR *p;
-    HANDLE snap;
-    MODULEENTRY32W me;
-    BOOL found = FALSE;
-
-    for (p = dllPath; *p; p++) {
-        if (*p == L'\\' || *p == L'/') {
-            base = p + 1;
-        }
-    }
-    snap = CreateToolhelp32Snapshot(TH32CS_SNAPMODULE | TH32CS_SNAPMODULE32, pid);
-    if (snap == INVALID_HANDLE_VALUE) {
-        return FALSE;
-    }
-    me.dwSize = sizeof(me);
-    if (Module32FirstW(snap, &me)) {
-        do {
-            if (_wcsicmp(me.szModule, base) == 0) {
-                found = TRUE;
-                break;
-            }
-        } while (Module32NextW(snap, &me));
-    }
-    CloseHandle(snap);
-    return found;
-}
-
 static int inject(HANDLE process, DWORD pid, const WCHAR *dllPath, DWORD *winErr)
 {
     SIZE_T bytes = (wcslen(dllPath) + 1) * sizeof(WCHAR);
@@ -162,17 +131,17 @@ static int inject(HANDLE process, DWORD pid, const WCHAR *dllPath, DWORD *winErr
     if (wait == WAIT_TIMEOUT) {
         return INJ_TIMEOUT;
     }
-    for (int i = 0; i < 50; i++) {
-        if (module_loaded(pid, dllPath)) {
-            return INJ_OK;
-        }
-        Sleep(40);
-    }
+    /*
+     * In this 32-bit helper HMODULE is exactly 32 bits, so the remote thread's
+     * exit code is the LoadLibraryW result and non-zero reliably means the
+     * module is loaded. Avoid a module snapshot here: enumerating modules of a
+     * suspended process can be slow/flaky and is not needed.
+     */
     if (exitCode == 0) {
         *winErr = ERROR_MOD_NOT_FOUND;
         return INJ_LOADLIB_ZERO;
     }
-    return INJ_NOT_LOADED;
+    return INJ_OK;
 }
 
 int WINAPI WinMain(HINSTANCE instance, HINSTANCE prev, LPSTR cmdLineA, int showCmd)

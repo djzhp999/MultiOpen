@@ -18,7 +18,7 @@
 #define MO_ENV_DIAG            L"MultiOpenDiag"
 
 /* Shared memory object name used for diagnostics: "Local\\MultiOpenDiag_<pid>". */
-#define MO_DIAG_MAP_PREFIX     L"Local\\MultiOpenDiag_"
+#define MO_DIAG_MAP_PREFIX     L"MultiOpenDiag_"
 
 /* Hook switches (bit mask stored in MultiOpenHooks as hex). */
 #define MO_HOOK_NAMED_OBJECTS  0x0001u

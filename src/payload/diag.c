@@ -1,7 +1,7 @@
 /*
  * Shared-memory diagnostics ring.
  *
- * The host creates no mapping; the payload creates "Local\\MultiOpenDiag_<pid>"
+ * The host creates no mapping; the payload creates "MultiOpenDiag_<pid>"
  * on demand when MultiOpenDiag=1. Records are written lock-free: a slot is
  * reserved with InterlockedIncrement on the header's write index, filled, and
  * committed by publishing the matching sequence number in Record->Commit.
